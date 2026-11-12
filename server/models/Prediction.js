@@ -22,8 +22,19 @@ const predictionSchema = new mongoose.Schema(
       type: String,
       enum: ['HIGH', 'MEDIUM', 'LOW'],
     },
-    modelVersion:     { type: String, default: 'v1' },
+    modelVersion:     { type: String, default: 'v2' },
     importantFactors: { type: [String], default: [] },
+    retentionRecommendation: {
+      recommendedService:       { type: String },
+      reasoning:                { type: String },
+      recommendedAction:        { type: String },
+      urgency:                  { type: String, enum: ['HIGH', 'MEDIUM', 'LOW'], default: 'MEDIUM' },
+      expectedImpact:           { type: String },
+      suggestedCustomerMessage: { type: String },
+      retentionStatus:          { type: String, enum: ['PENDING', 'OFFERED', 'ACCEPTED', 'DECLINED'], default: 'PENDING' },
+      retentionNotes:           { type: String, default: '' },
+      source:                   { type: String, default: 'rules_engine' },
+    },
   },
   {
     timestamps: true,
@@ -41,17 +52,20 @@ function formatPrediction(doc) {
     customerId:       obj.customerId,
     // Customer fields (populated via lookup)
     businessId:       obj.customerInfo?.customerId || null,
+    name:             obj.customerInfo?.name       || null,
     gender:           obj.customerInfo?.gender      || null,
     tenure:           obj.customerInfo?.tenure      || null,
     monthlyCharges:   obj.customerInfo?.monthlyCharges || null,
     contract:         obj.customerInfo?.contract    || null,
     paymentMethod:    obj.customerInfo?.paymentMethod || null,
+    internetService:  obj.customerInfo?.internetService || null,
     // Prediction fields
     churnProbability: obj.churnProbability,
     prediction:       obj.prediction,
     riskLevel:        obj.riskLevel,
-    modelVersion:     obj.modelVersion,
+    modelVersion:     obj.modelVersion || 'v2',
     importantFactors: obj.importantFactors || [],
+    retentionRecommendation: obj.retentionRecommendation || null,
     createdAt:        obj.createdAt,
   }
 }
@@ -117,25 +131,43 @@ const Prediction = {
   },
 
   // ── Store a single prediction ──────────────────────────────────
-  async create({ customerId, churnProbability, prediction, riskLevel, modelVersion, importantFactors }) {
+  async create({ customerId, churnProbability, prediction, riskLevel, modelVersion, importantFactors, retentionRecommendation }) {
     const doc = await PredictionModel.create({
       customerId,
       churnProbability,
       prediction,
       riskLevel,
-      modelVersion: modelVersion || 'v1',
+      modelVersion: modelVersion || 'v2',
       importantFactors: importantFactors || [],
+      retentionRecommendation: retentionRecommendation || null,
     })
     return {
-      id:               doc._id,
-      customerId:       doc.customerId,
-      churnProbability: doc.churnProbability,
-      prediction:       doc.prediction,
-      riskLevel:        doc.riskLevel,
-      modelVersion:     doc.modelVersion,
-      importantFactors: doc.importantFactors,
-      createdAt:        doc.createdAt,
+      id:                      doc._id,
+      customerId:              doc.customerId,
+      churnProbability:        doc.churnProbability,
+      prediction:              doc.prediction,
+      riskLevel:               doc.riskLevel,
+      modelVersion:            doc.modelVersion,
+      importantFactors:        doc.importantFactors,
+      retentionRecommendation: doc.retentionRecommendation,
+      createdAt:               doc.createdAt,
     }
+  },
+
+  // ── Update retention action status ─────────────────────────────
+  async updateRetentionAction(predictionId, { status, notes }) {
+    const update = {
+      'retentionRecommendation.retentionStatus': status,
+    }
+    if (notes !== undefined) {
+      update['retentionRecommendation.retentionNotes'] = notes
+    }
+    const updated = await PredictionModel.findByIdAndUpdate(
+      predictionId,
+      { $set: update },
+      { new: true }
+    )
+    return formatPrediction(updated)
   },
 
   // ── Dashboard aggregated stats ─────────────────────────────────
@@ -150,6 +182,7 @@ const Prediction = {
           prediction:      { $first: '$prediction' },
           riskLevel:       { $first: '$riskLevel' },
           churnProbability:{ $first: '$churnProbability' },
+          retentionRec:    { $first: '$retentionRecommendation' },
         },
       },
     ])
@@ -160,6 +193,7 @@ const Prediction = {
     const highRisk         = latestPerCustomer.filter(p => p.riskLevel  === 'HIGH').length
     const mediumRisk       = latestPerCustomer.filter(p => p.riskLevel  === 'MEDIUM').length
     const lowRisk          = latestPerCustomer.filter(p => p.riskLevel  === 'LOW').length
+    const customersRetained= latestPerCustomer.filter(p => p.retentionRec?.retentionStatus === 'ACCEPTED').length
     const avgChurnProb     = totalPredicted > 0
       ? latestPerCustomer.reduce((a, p) => a + (p.churnProbability || 0), 0) / totalPredicted
       : 0
@@ -183,6 +217,7 @@ const Prediction = {
       highRisk,
       mediumRisk,
       lowRisk,
+      customersRetained,
       avgChurnProbability: avgChurnProb,
       revenueAtRisk,
     }

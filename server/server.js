@@ -42,8 +42,12 @@ app.use(helmet())
 // ── CORS ──────────────────────────────────────────────────────
 const allowedOrigins = [
   process.env.CLIENT_URL || 'http://localhost:5173',
-  'http://localhost:3000',   // In case someone uses CRA
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:3001',   // Vite fallback port when 3000 is occupied
   'http://127.0.0.1:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:3001',
 ]
 
 app.use(

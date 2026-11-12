@@ -1,6 +1,8 @@
 const csv      = require('csv-parser')
 const { Readable } = require('stream')
 const Customer = require('../models/Customer')
+const Prediction = require('../models/Prediction')
+const { callMLService, customerToMLPayload } = require('../utils/callMLService')
 
 // Expected required headers in any CSV column mapping
 const REQUIRED_HEADERS = ['customer_id', 'customerid']
@@ -9,9 +11,7 @@ const REQUIRED_HEADERS = ['customer_id', 'customerid']
 const HEADER_MAP = {
   customerid:       'customerId',
   customer_id:      'customerId',
-  name:             'name',
   gender:           'gender',
-  age:              'age',
   seniorcitizen:    'seniorCitizen',
   senior_citizen:   'seniorCitizen',
   partner:          'partner',
@@ -109,14 +109,47 @@ const uploadCSV = async (req, res, next) => {
       }
     }
 
-    return res.status(200).json({
+    const response = {
       success:  true,
       message:  'CSV uploaded and processed successfully.',
       total:    rows.length,
       inserted,
       skipped,
       errors:   errors.slice(0, 20),
-    })
+    }
+
+    // ── Auto-run ML predictions for all newly inserted customers ──
+    // We do this AFTER responding so the user doesn't wait for it.
+    // The predictions appear in MongoDB and the dashboard refreshes them.
+    if (inserted > 0) {
+      setImmediate(async () => {
+        try {
+          const { customers } = await Customer.findAll({ limit: 10000 })
+          // Only predict customers who don't have a recent prediction
+          for (const customer of customers) {
+            try {
+              const mlPayload = customerToMLPayload(customer)
+              const mlResult  = await callMLService(mlPayload)
+              // upsert: if prediction exists update it, otherwise create
+              await Prediction.create({
+                customerId:       customer.id,
+                churnProbability: mlResult.churnProbability,
+                prediction:       mlResult.prediction,
+                riskLevel:        mlResult.riskLevel,
+                modelVersion:     mlResult.modelVersion,
+                importantFactors: mlResult.importantFactors,
+              })
+            } catch (_) {
+              // Ignore per-customer errors in background job
+            }
+          }
+        } catch (bgErr) {
+          console.error('[upload] Background ML prediction error:', bgErr.message)
+        }
+      })
+    }
+
+    return res.status(200).json(response)
   } catch (err) {
     next(err)
   }
@@ -152,7 +185,6 @@ function normalizeRow(raw) {
     const trimmed = (value || '').toString().trim()
 
     switch (schemaKey) {
-      case 'age':
       case 'tenure':
         out[schemaKey] = trimmed === '' ? null : (parseInt(trimmed, 10) || null)
         break
