@@ -1,6 +1,7 @@
 const Customer   = require('../models/Customer')
 const Prediction = require('../models/Prediction')
-const { callMLService, deriveRiskLevel } = require('../utils/callMLService')
+const { callMLService, customerToMLPayload } = require('../utils/callMLService')
+const { generateRetentionRecommendation } = require('../utils/geminiService')
 
 // ── GET /api/predictions ──────────────────────────────────────
 const getPredictions = async (req, res, next) => {
@@ -38,7 +39,7 @@ const getPredictionsByCustomer = async (req, res, next) => {
 
 // ── POST /api/predictions/predict ────────────────────────────
 // Single prediction — used by the ManualPredictionForm in the frontend
-// Accepts raw customer features, forwards to ML service, saves result
+// Pipeline: Customer Features -> Python ML Model -> Gemini AI -> Save -> Respond
 const predictSingle = async (req, res, next) => {
   try {
     const features = req.body
@@ -47,26 +48,38 @@ const predictSingle = async (req, res, next) => {
     let dbCustomerId = null
     if (features.customerId || features.customer_id) {
       const biz = features.customerId || features.customer_id
-      // Try to find existing customer by business key
       const { customers } = await Customer.findAll({ search: biz, limit: 1 })
       if (customers.length > 0) {
         dbCustomerId = customers[0].id
       }
     }
 
-    // Call the Python ML service
-    const mlResult = await callMLService(features)
+    const mlPayload = features.customer_id !== undefined
+      ? features
+      : customerToMLPayload(features)
 
-    // If we have a customer in the DB, persist the prediction
+    // 1. Call the Python ML service
+    const mlResult = await callMLService(mlPayload)
+
+    // 2. Synthesize AI Retention Recommendation via Gemini (or fallback rules engine)
+    let retentionRecommendation = null
+    try {
+      retentionRecommendation = await generateRetentionRecommendation(features, mlResult)
+    } catch (recErr) {
+      console.warn('  [WARN] Failed to generate retention recommendation:', recErr.message)
+    }
+
+    // 3. Persist prediction if linked to a database customer
     let savedPrediction = null
     if (dbCustomerId) {
       savedPrediction = await Prediction.create({
-        customerId:       dbCustomerId,
-        churnProbability: mlResult.churnProbability,
-        prediction:       mlResult.prediction,
-        riskLevel:        mlResult.riskLevel,
-        modelVersion:     mlResult.modelVersion,
-        importantFactors: mlResult.importantFactors,
+        customerId:              dbCustomerId,
+        churnProbability:        mlResult.churnProbability,
+        prediction:              mlResult.prediction,
+        riskLevel:               mlResult.riskLevel,
+        modelVersion:            mlResult.modelVersion,
+        importantFactors:        mlResult.importantFactors,
+        retentionRecommendation: retentionRecommendation,
       })
     }
 
@@ -74,6 +87,7 @@ const predictSingle = async (req, res, next) => {
       success: true,
       data: {
         ...mlResult,
+        retentionRecommendation,
         savedPrediction,
       },
     })
@@ -83,6 +97,74 @@ const predictSingle = async (req, res, next) => {
         success: false,
         message: err.message,
       })
+    }
+    next(err)
+  }
+}
+
+// ── POST /api/predictions/:id/retention-action ───────────────
+const recordRetentionAction = async (req, res, next) => {
+  try {
+    const { id } = req.params
+    const { status, notes } = req.body
+
+    if (!['PENDING', 'OFFERED', 'ACCEPTED', 'DECLINED'].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid retention status. Must be PENDING, OFFERED, ACCEPTED, or DECLINED.',
+      })
+    }
+
+    const updated = await Prediction.updateRetentionAction(id, { status, notes })
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Prediction not found.' })
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Retention action recorded as ${status}.`,
+      prediction: updated,
+    })
+  } catch (err) {
+    next(err)
+  }
+}
+
+// ── POST /api/predictions/recalculate/:customerId ────────────
+const recalculatePrediction = async (req, res, next) => {
+  try {
+    const { customerId } = req.params
+    const customer = await Customer.findById(customerId)
+    if (!customer) {
+      return res.status(404).json({ success: false, message: 'Customer not found.' })
+    }
+
+    const mlPayload = customerToMLPayload(customer)
+    const mlResult  = await callMLService(mlPayload)
+    const retentionRecommendation = await generateRetentionRecommendation(customer, mlResult)
+
+    const savedPrediction = await Prediction.create({
+      customerId:              customer.id,
+      churnProbability:        mlResult.churnProbability,
+      prediction:              mlResult.prediction,
+      riskLevel:               mlResult.riskLevel,
+      modelVersion:            mlResult.modelVersion,
+      importantFactors:        mlResult.importantFactors,
+      retentionRecommendation: retentionRecommendation,
+    })
+
+    return res.status(200).json({
+      success: true,
+      message: 'Prediction successfully refreshed.',
+      data: {
+        ...mlResult,
+        retentionRecommendation,
+        savedPrediction,
+      },
+    })
+  } catch (err) {
+    if (err.type === 'ML_SERVICE_ERROR') {
+      return res.status(503).json({ success: false, message: err.message })
     }
     next(err)
   }
@@ -117,14 +199,22 @@ const bulkPredict = async (req, res, next) => {
 
     for (const customer of customers) {
       try {
-        const mlResult = await callMLService(customer)
-        const saved    = await Prediction.create({
-          customerId:       customer.id,
-          churnProbability: mlResult.churnProbability,
-          prediction:       mlResult.prediction,
-          riskLevel:        mlResult.riskLevel,
-          modelVersion:     mlResult.modelVersion,
-          importantFactors: mlResult.importantFactors,
+        // Convert DB customer (camelCase Mongoose fields) → ML API (snake_case)
+        const mlPayload = customerToMLPayload(customer)
+        const mlResult  = await callMLService(mlPayload)
+        let retentionRecommendation = null
+        try {
+          retentionRecommendation = await generateRetentionRecommendation(customer, mlResult)
+        } catch (_) {}
+
+        const saved     = await Prediction.create({
+          customerId:              customer.id,
+          churnProbability:        mlResult.churnProbability,
+          prediction:              mlResult.prediction,
+          riskLevel:               mlResult.riskLevel,
+          modelVersion:            mlResult.modelVersion,
+          importantFactors:        mlResult.importantFactors,
+          retentionRecommendation: retentionRecommendation,
         })
         results.push({ customerId: customer.id, prediction: saved })
       } catch (err) {
@@ -323,6 +413,8 @@ module.exports = {
   getPredictionsByCustomer,
   predictSingle,
   bulkPredict,
+  recordRetentionAction,
+  recalculatePrediction,
   getDashboardStats,
   getChurnDistribution,
   getRiskDistribution,
