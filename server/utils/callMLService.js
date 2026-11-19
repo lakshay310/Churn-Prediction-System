@@ -34,11 +34,12 @@ const callMLService = async (customerData) => {
     }
 
     return {
-      prediction:        data.prediction,          // 'Yes' or 'No'
-      churnProbability:  data.churn_probability,   // 0.0 – 1.0
-      riskLevel:         data.risk_level || deriveRiskLevel(data.churn_probability),
-      importantFactors:  data.important_factors || [],
-      modelVersion:      data.model_version || 'v1',
+      prediction:              data.prediction,          // 'Yes' or 'No'
+      churnProbability:        data.churn_probability,   // 0.0 – 1.0
+      riskLevel:               data.risk_level || deriveRiskLevel(data.churn_probability),
+      importantFactors:        data.important_factors || [],
+      modelVersion:            data.model_version || 'v2',
+      retentionRecommendation: data.retention_recommendation || null,
     }
   } catch (err) {
     // ── ML service is offline ──────────────────────────────────
