@@ -132,12 +132,13 @@ const uploadCSV = async (req, res, next) => {
               const mlResult  = await callMLService(mlPayload)
               // upsert: if prediction exists update it, otherwise create
               await Prediction.create({
-                customerId:       customer.id,
-                churnProbability: mlResult.churnProbability,
-                prediction:       mlResult.prediction,
-                riskLevel:        mlResult.riskLevel,
-                modelVersion:     mlResult.modelVersion,
-                importantFactors: mlResult.importantFactors,
+                customerId:              customer.id,
+                churnProbability:        mlResult.churnProbability,
+                prediction:              mlResult.prediction,
+                riskLevel:               mlResult.riskLevel,
+                modelVersion:            mlResult.modelVersion,
+                importantFactors:        mlResult.importantFactors,
+                retentionRecommendation: mlResult.retentionRecommendation || null,
               })
             } catch (_) {
               // Ignore per-customer errors in background job

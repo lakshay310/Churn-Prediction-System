@@ -61,12 +61,14 @@ const predictSingle = async (req, res, next) => {
     // 1. Call the Python ML service
     const mlResult = await callMLService(mlPayload)
 
-    // 2. Synthesize AI Retention Recommendation via Gemini (or fallback rules engine)
-    let retentionRecommendation = null
-    try {
-      retentionRecommendation = await generateRetentionRecommendation(features, mlResult)
-    } catch (recErr) {
-      console.warn('  [WARN] Failed to generate retention recommendation:', recErr.message)
+    // 2. Extract or Synthesize ML Retention Recommendation (No API key required)
+    let retentionRecommendation = mlResult.retentionRecommendation || null
+    if (!retentionRecommendation) {
+      try {
+        retentionRecommendation = await generateRetentionRecommendation(features, mlResult)
+      } catch (recErr) {
+        console.warn('  [WARN] Failed to generate retention recommendation:', recErr.message)
+      }
     }
 
     // 3. Persist prediction if linked to a database customer
@@ -141,7 +143,7 @@ const recalculatePrediction = async (req, res, next) => {
 
     const mlPayload = customerToMLPayload(customer)
     const mlResult  = await callMLService(mlPayload)
-    const retentionRecommendation = await generateRetentionRecommendation(customer, mlResult)
+    const retentionRecommendation = mlResult.retentionRecommendation || await generateRetentionRecommendation(customer, mlResult)
 
     const savedPrediction = await Prediction.create({
       customerId:              customer.id,
@@ -202,10 +204,7 @@ const bulkPredict = async (req, res, next) => {
         // Convert DB customer (camelCase Mongoose fields) → ML API (snake_case)
         const mlPayload = customerToMLPayload(customer)
         const mlResult  = await callMLService(mlPayload)
-        let retentionRecommendation = null
-        try {
-          retentionRecommendation = await generateRetentionRecommendation(customer, mlResult)
-        } catch (_) {}
+        const retentionRecommendation = mlResult.retentionRecommendation || await generateRetentionRecommendation(customer, mlResult)
 
         const saved     = await Prediction.create({
           customerId:              customer.id,

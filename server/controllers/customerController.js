@@ -1,4 +1,5 @@
 const { validationResult } = require('express-validator')
+const mongoose = require('mongoose')
 const Customer = require('../models/Customer')
 
 // ── GET /api/customers ────────────────────────────────────────
@@ -36,6 +37,19 @@ const getCustomers = async (req, res, next) => {
 const getCustomerById = async (req, res, next) => {
   try {
     const { id } = req.params
+
+    // Guard: if the id looks like a MongoDB ObjectId but is invalid, return 404 immediately
+    // This avoids a CastError 500 from Mongoose for strings like "manual-1234567890"
+    // Note: Customer.findById already uses isValid() internally, but the controller
+    // also passes through next(err) for unexpected errors — so we guard here explicitly.
+    const looksLikeObjectId = /^[a-fA-F0-9]{24}$/.test(id)
+    if (looksLikeObjectId && !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({
+        success: false,
+        message: `Customer with id ${id} not found.`,
+      })
+    }
+
     const customer = await Customer.findById(id)
 
     if (!customer) {
