@@ -1,0 +1,13 @@
+{
+  "name": "customer-churn-ml-service",
+  "version": "1.0.0",
+  "description": "Python FastAPI ML service for Customer Churn Prediction",
+  "scripts": {
+    "dev":   "python -m uvicorn app:app --reload --port 8000",
+    "start": "python -m uvicorn app:app --port 8000",
+    "train": "python model/train_model.py"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

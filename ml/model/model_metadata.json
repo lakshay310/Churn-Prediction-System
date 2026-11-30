@@ -1,0 +1,128 @@
+{
+    "model_name": "ChurnGuard AI Ensemble-Calibrated Logistic Model",
+    "model_version": "v2",
+    "algorithm": "Pipeline(TelcoFeatureEngineer -> ColumnTransformer -> LogisticRegression(C=0.2, max_iter=2000, random_state=42))",
+    "dataset": "Telco Customer Churn (Kaggle)",
+    "dataset_rows": 7043,
+    "train_size": 5634,
+    "test_size": 1409,
+    "target": "Churn",
+    "retention_threshold": 0.3378,
+    "numerical_features": [
+        "SeniorCitizen",
+        "tenure",
+        "MonthlyCharges",
+        "TotalCharges",
+        "billing_ratio",
+        "avg_monthly_charges",
+        "charge_increase",
+        "tenure_years",
+        "is_new_customer",
+        "is_long_tenure",
+        "streaming_count",
+        "security_support_count",
+        "total_addon_services",
+        "has_internet",
+        "is_fiber_optic",
+        "is_month_to_month",
+        "is_electronic_check",
+        "is_single_senior"
+    ],
+    "categorical_features": [
+        "gender",
+        "Partner",
+        "Dependents",
+        "PhoneService",
+        "MultipleLines",
+        "InternetService",
+        "OnlineSecurity",
+        "OnlineBackup",
+        "DeviceProtection",
+        "TechSupport",
+        "StreamingTV",
+        "StreamingMovies",
+        "Contract",
+        "PaperlessBilling",
+        "PaymentMethod"
+    ],
+    "metrics": {
+        "accuracy": 0.807,
+        "precision": 0.6747,
+        "recall": 0.5267,
+        "f1": 0.5916,
+        "roc_auc": 0.8466,
+        "pr_auc": 0.664,
+        "brier_score": 0.135,
+        "mae_discrete": 0.193,
+        "mae_probabilities": 0.2679,
+        "retention_mode_accuracy": 0.7736,
+        "retention_mode_recall": 0.7326,
+        "retention_mode_precision": 0.5558,
+        "retention_mode_f1": 0.6321
+    },
+    "confusion_matrix": {
+        "true_negative": 940,
+        "false_positive": 95,
+        "false_negative": 177,
+        "true_positive": 197
+    },
+    "benchmark_comparison": {
+        "Baseline_LogisticRegression_Balanced": {
+            "accuracy": 0.7535,
+            "precision": 0.5234,
+            "recall": 0.7946,
+            "f1": 0.631,
+            "roc_auc": 0.8479,
+            "pr_auc": 0.6656
+        },
+        "Optimized_Calibrated_LogisticRegression": {
+            "accuracy": 0.8067,
+            "precision": 0.6744,
+            "recall": 0.5264,
+            "f1": 0.5906,
+            "roc_auc": 0.8479,
+            "pr_auc": 0.6666
+        },
+        "RandomForest_Classifier": {
+            "accuracy": 0.7609,
+            "precision": 0.5339,
+            "recall": 0.7846,
+            "f1": 0.6353,
+            "roc_auc": 0.8471,
+            "pr_auc": 0.6594
+        },
+        "HistGradientBoosting_Classifier": {
+            "accuracy": 0.7662,
+            "precision": 0.5451,
+            "recall": 0.7224,
+            "f1": 0.6213,
+            "roc_auc": 0.833,
+            "pr_auc": 0.6311
+        },
+        "XGBoost_Classifier": {
+            "accuracy": 0.7544,
+            "precision": 0.5247,
+            "recall": 0.7906,
+            "f1": 0.6307,
+            "roc_auc": 0.8483,
+            "pr_auc": 0.6659
+        }
+    },
+    "top_features": [
+        "Contract_Two year",
+        "is_month_to_month",
+        "tenure",
+        "tenure_years",
+        "is_fiber_optic",
+        "Contract_One year",
+        "MultipleLines_No",
+        "TotalCharges",
+        "Contract_Month-to-month",
+        "streaming_count",
+        "PaperlessBilling_No",
+        "PaperlessBilling_Yes",
+        "charge_increase",
+        "avg_monthly_charges",
+        "InternetService_Fiber optic"
+    ]
+}

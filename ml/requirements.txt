@@ -1,0 +1,13 @@
+# Requirements for the Customer Churn Prediction ML Service
+# Install with: pip install -r requirements.txt
+#
+# NOTE: pandas, numpy, scikit-learn, joblib are expected to already be
+# installed in the Python environment. This file only adds the web server
+# and visualization libraries.
+
+# Web framework
+fastapi
+uvicorn[standard]
+
+# Visualization (for training charts)
+matplotlib
