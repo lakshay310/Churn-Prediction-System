@@ -2,107 +2,154 @@
 
 > **"Predict Churn. Understand Customers. Retain Smarter."**
 
-ChurnGuard AI is an enterprise AI analytics platform for telecommunications customer churn prediction, explainability attribution, and automated retention strategy synthesis. It pairs a calibrated machine learning pipeline with Google Gemini AI for contextual retention playbooks.
+ChurnGuard AI is an enterprise analytics platform for telecommunications customer churn prediction, directional feature explainability, and prescriptive retention strategy optimization. It pairs a calibrated scikit-learn machine learning pipeline with a 100% offline counterfactual retention engine (zero external API keys required).
 
 ---
 
 ## 🌟 Key Platform Capabilities
 
-1. **Production Calibrated Machine Learning (Model v2)**
-   - **80.70% Accuracy** (up from baseline 73.81%, +6.89% gain)
-   - **67.47% Precision** (up from baseline 50.43%, +17.04% gain)
-   - **0.8466 ROC-AUC** with probability calibration via Isotonic Regression / Platt Scaling
-   - **Retention Mode Threshold Tuning (0.338)** yielding **73.26% Recall** for aggressive at-risk intervention
-   - Directional feature attribution explainability ("Why this customer may churn")
+1. **Production Calibrated Machine Learning (`Model v2`)**
+   - **80.70% Accuracy** and **67.47% Precision** on the 1,409-row stratified holdout test set (`52.67%` Recall, `0.5916` F1 Score at default `0.5` threshold)
+   - **0.8466 ROC-AUC**, **0.6640 PR-AUC**, and **0.1350 Brier Score** with L2-regularized Logistic Regression (`C=0.2`) and `TelcoFeatureEngineer`
+   - **Retention Mode Threshold Tuning (`0.3378`)** yielding **73.26% Recall** (`0.6321` F1 Score) for proactive at-risk intervention
+   - Per-customer directional feature attribution explainability (`"Why this customer may churn"`)
 
-2. **Gemini AI Retention Synthesis & Fallback Rules Engine**
-   - Direct integration with Google Gemini 1.5 Flash in the Node.js backend
-   - Synthesizes personalized telecom retention packages, urgency levels, qualitative impact statements, and suggested customer engagement scripts
-   - Robust offline telecom domain rules engine fallback to guarantee 100% uptime without failure
+2. **Offline Prescriptive ML & Counterfactual Retention Engine**
+   - Powered by `RetentionEngine` (`ml/model/retention_engine.py`) inside the Python FastAPI service—runs **100% offline with zero API keys**
+   - Simulates candidate telecom interventions (12-Month & 24-Month Contract Locks, Fiber Care & Priority Tech Support, All-in-One Retention Bundle, AutoPay Transition Perks, VIP Tenured Rewards, or Loyalty Check-In) directly through `churn_model.pkl` to rank offers by risk reduction uplift minus cost penalty
+   - Outputs quantified post-intervention churn probabilities (`simulatedNewProbability`, `simulatedRiskReduction`), urgency tiers (`HIGH` / `MEDIUM` / `LOW`), agent actions, and ready-to-send customer engagement scripts
+   - Includes a Node.js in-house rule-based fallback (`server/utils/geminiService.js`) with optional opt-in Gemini synthesis (`USE_GEMINI_FALLBACK=true`, disabled by default)
 
 3. **Enterprise Dark Design System**
-   - Palette: Background (`#080B14`), Sidebar (`#0D1220`), Surfaces (`#111827`), Elevated (`#151D2F`), Accents (`#818CF8`, `#A78BFA`, `#22D3EE`), Risk Tiers (`#FB7185`, `#FBBF24`, `#34D399`)
-   - Fully responsive layouts: Desktop (1440px), Laptop (1280px), Tablet (768px), and Mobile (375px)
-   - Zero horizontal overflow, accessible WCAG contrast, and keyboard navigation
+   - Design tokens (`client/src/index.css`): Background (`#080B14`), Sidebar (`#0D1220`), Surfaces (`#111827`), Elevated (`#151D2F`), Accents (`#818CF8`, `#A78BFA`, `#22D3EE`), Risk Tiers (`#FB7185`, `#FBBF24`, `#34D399`)
+   - Responsive sidebar & top-bar shell (`Sidebar.jsx`, `Navbar.jsx`) with Recharts analytics and SVG circular probability gauges (`ChurnGauge.jsx`)
+   - Built for desktop, laptop, tablet, and mobile viewports with dark-mode contrast and keyboard-accessible controls
 
-4. **Multi-Step Prediction Studio & Customer Retention Dossier**
-   - 5-step guided customer prediction wizard (Demographics, Usage, Experience, Review, Predict)
-   - Interactive Customer Retention Dossier with profile records, usage history, probability gauge, and live retention action logging (`ACCEPTED`, `OFFERED`, `DECLINED`)
-   - Pre-validation CSV batch uploader with 5-row preview, missing header warnings, duplicate ID detection, and error logging
+4. **Multi-Step Prediction Studio, Retention Dossier & Bulk CSV Ingestion**
+   - **5-Step Guided Prediction Wizard** (`Profile`, `Usage`, `Experience`, `Review`, `Intelligence`) with live churn scoring, copyable outreach scripts, and retention outcome logging
+   - **Customer Retention Dossier** (`CustomerDetail.jsx`) with profile/billing/service quadrants, live prediction recalculation (`POST /api/predictions/recalculate/:customerId`), and retention status tracking (`PENDING`, `OFFERED`, `ACCEPTED`, `DECLINED`)
+   - **Pre-Validation CSV Batch Uploader** (`UploadCSV.jsx`, 10 MB backend limit) with 5-row preview, missing header warnings, duplicate ID detection, downloadable CSV template & validation error report, and asynchronous background ML scoring
+   - **Reporting & Playbooks** (`Reports.jsx`) featuring portfolio risk breakdowns, contract & payment-channel analytics, AI Retention Playbooks, and CSV / printable HTML-to-PDF exports
 
 ---
 
 ## 🏗️ Architecture & Component Topology
 
 ```
-Customer-Churn-Prediction/
-├── client/                     # React 18 + Vite Frontend Application
+customer-churn/
+├── client/                         # React 18 + Vite Frontend (Port 3000)
+│   ├── public/favicon.svg
 │   ├── src/
-│   │   ├── components/         # Reusable UI Components
-│   │   │   ├── Navbar.jsx      # Route breadcrumbs, search, account menu
-│   │   │   ├── Sidebar.jsx     # Enterprise grouped navigation
-│   │   │   ├── CustomerTable.jsx # Multi-filtered customer directory
-│   │   │   ├── ChurnGauge.jsx  # SVG circular churn probability gauge
-│   │   │   ├── UploadCSV.jsx   # CSV ingestion with client pre-validation
-│   │   │   ├── PredictionCard.jsx # Prediction summary card with AI preview
+│   │   ├── assets/mockData.js      # Offline fallback demo datasets
+│   │   ├── components/             # Reusable UI Components
+│   │   │   ├── ChartPanel.jsx      # Styled Recharts container wrapper
+│   │   │   ├── ChurnGauge.jsx      # SVG circular churn probability gauge
+│   │   │   ├── CustomerTable.jsx   # Searchable, sortable, multi-filtered table
 │   │   │   ├── ManualPredictionForm.jsx # 5-step guided prediction wizard
-│   │   │   └── ChartPanel.jsx  # Styled Recharts wrapper panel
-│   │   ├── pages/              # Application Routes
-│   │   │   ├── Dashboard.jsx   # Executive Intelligence Dashboard
-│   │   │   ├── Customers.jsx   # Directory & Manual Entry Management
-│   │   │   ├── CustomerDetail.jsx # Customer Retention Dossier & Actions
-│   │   │   ├── PredictionResults.jsx # Prediction grid & risk filter tabs
-│   │   │   ├── UploadData.jsx  # Dataset ingestion workspace
-│   │   │   ├── Reports.jsx     # Reporting, payment churn, & AI playbooks
-│   │   │   ├── Settings.jsx    # Model v2 diagnostics & service health
-│   │   │   └── Login.jsx       # Authentication entry
-│   │   ├── services/api.js     # Centralized Axios client & API bridge
-│   │   └── index.css           # ChurnGuard AI Design Tokens
+│   │   │   ├── Navbar.jsx          # Breadcrumbs, global search, alerts, user menu
+│   │   │   ├── PredictionCard.jsx  # Prediction summary card with retention preview
+│   │   │   ├── Sidebar.jsx         # Collapsible grouped enterprise navigation
+│   │   │   └── UploadCSV.jsx       # Drag-and-drop CSV ingestion & pre-validation
+│   │   ├── context/AuthContext.jsx # JWT auth state & persistence
+│   │   ├── pages/                  # Application Routes
+│   │   │   ├── Dashboard.jsx       # Executive KPIs & 6-chart intelligence grid
+│   │   │   ├── Customers.jsx       # Unified DB + manual customer directory
+│   │   │   ├── CustomerDetail.jsx  # Customer Retention Dossier & action modal
+│   │   │   ├── PredictionResults.jsx # Prediction cards grid & risk filter tabs
+│   │   │   ├── UploadData.jsx      # Dataset ingestion workspace & schema guide
+│   │   │   ├── Reports.jsx         # Portfolio analytics, playbooks, CSV/PDF export
+│   │   │   └── Login.jsx           # JWT login/register with demo quick-fill
+│   │   ├── services/api.js         # Centralized Axios API client
+│   │   ├── utils/manualPredictions.js # LocalStorage helper for manual runs
+│   │   ├── App.jsx                 # Protected routing & layout shell
+│   │   ├── index.css               # ChurnGuard AI dark design tokens
+│   │   └── index.jsx               # React entry point
+│   ├── .env.example
+│   ├── vite.config.js
 │   └── package.json
-├── server/                     # Node.js + Express Backend API
-│   ├── config/db.js            # Database connection
-│   ├── controllers/            # API Controllers (customers, predictions, auth, upload)
-│   ├── middleware/             # Auth & Error handling middlewares
-│   ├── models/                 # Mongoose Data Models (Customer, Prediction, User)
-│   ├── routes/                 # Express REST Endpoints
+├── server/                         # Node.js + Express Backend API (Port 5000)
+│   ├── config/
+│   │   ├── db.js                   # Mongoose MongoDB connection
+│   │   └── seedAdmin.js            # Idempotent demo admin & 20 customers seeder
+│   ├── controllers/                # auth, customer, prediction, upload controllers
+│   ├── middleware/                 # JWT authMiddleware & errorHandler
+│   ├── models/                     # Mongoose schemas (Customer, Prediction, User)
+│   ├── routes/                     # /api/auth, /api/customers, /api/predictions, /api/upload
 │   ├── utils/
-│   │   ├── callMLService.js    # Node.js → FastAPI Python ML Bridge
-│   │   └── geminiService.js    # Gemini 1.5 + Domain Rules Retention Engine
-│   ├── server.js               # Express application entry point (Port 5000)
+│   │   ├── callMLService.js        # Node.js → FastAPI Python ML bridge
+│   │   └── geminiService.js        # ML recommendation passthrough, rules fallback & optional Gemini override
+│   ├── test_retention_rules.js     # Standalone retention rules test script
+│   ├── server.js                   # Express app, Helmet, CORS, rate limiting & routes
+│   ├── .env.example
 │   └── package.json
-└── ml/                         # Python FastAPI Microservice & ML Pipeline
-    ├── app.py                  # FastAPI service entry point (Port 8000)
-    ├── model/
-    │   ├── train_model.py      # Stratified 5-Fold CV training & benchmark
-    │   ├── preprocessing.py    # TelcoFeatureEngineer & column transformers
-    │   ├── churn_model.pkl     # Calibrated production pipeline artifact
-    │   └── model_metadata.json # Production metadata & evaluation metrics
-    └── requirements.txt
+├── ml/                             # Python FastAPI Microservice & ML Pipeline (Port 8000)
+│   ├── data/
+│   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv # Kaggle Telco dataset (7,043 rows)
+│   ├── model/
+│   │   ├── preprocessing.py        # TelcoFeatureEngineer & dataset cleaner
+│   │   ├── retention_engine.py     # Offline counterfactual RetentionEngine
+│   │   ├── train_model.py          # 5-fold Stratified CV training & benchmarking
+│   │   ├── churn_model.pkl         # Fitted production sklearn pipeline artifact
+│   │   ├── model_metadata.json     # Production metrics & CV benchmark summary
+│   │   └── feature_importance.png  # Top 15 risk/retention drivers chart
+│   ├── app.py                      # FastAPI service (/health, /model-info, /retention-info, /predict)
+│   ├── analyze_dataset.py          # Exploratory Telco churn breakdown script
+│   ├── test_model_pipeline.py      # Inference smoke-test script
+│   ├── package.json                # Convenience npm scripts for ML service
+│   └── requirements.txt
+└── database/
+    ├── README.md                   # MongoDB & MongoDB Compass connection guide
+    └── schema.sql                  # Legacy PostgreSQL schema reference
 ```
 
 ---
 
 ## 📊 Machine Learning Model Benchmarks
 
-A rigorous audit and 5-fold Stratified Cross-Validation benchmark was conducted across multiple algorithmic paradigms on the Kaggle Telco Customer Churn dataset (7,043 samples):
+A 5-fold Stratified Cross-Validation benchmark was conducted across candidate classifiers on the Kaggle Telco Customer Churn training split (`5,634` rows out of `7,043` total samples):
 
-| Model Candidate | Accuracy | Precision | Recall (Default) | Recall (Retention Mode) | F1 Score | ROC-AUC | MAE (Discrete) | Brier Score |
+| Model Candidate (5-Fold CV) | Accuracy | Precision | Recall | F1 Score | ROC-AUC | PR-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline Logistic Regression (Balanced) | 75.35% | 52.34% | 79.46% | 0.6310 | 0.8479 | 0.6656 |
+| Random Forest Classifier | 76.09% | 53.39% | 78.46% | 0.6353 | 0.8471 | 0.6594 |
+| HistGradientBoosting Classifier | 76.62% | 54.51% | 72.24% | 0.6213 | 0.8330 | 0.6311 |
+| XGBoost Classifier | 75.44% | 52.47% | 79.06% | 0.6307 | 0.8483 | 0.6659 |
+| **Optimized Calibrated Logistic Regression (`C=0.2`)** | **80.67%** | **67.44%** | **52.64%** | **0.5906** | **0.8479** | **0.6666** |
+
+### Holdout Test Set Performance (`N = 1,409`, 20% Stratified Split)
+
+| Evaluation Mode | Accuracy | Precision | Recall | F1 Score | ROC-AUC | PR-AUC | Brier Score | MAE (Discrete / Proba) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline Pipeline** | 73.81% | 50.43% | 78.34% | — | 0.6136 | 0.8416 | 0.2619 | 0.1680 |
-| Random Forest | 78.99% | 63.81% | 48.96% | 69.44% | 0.5540 | 0.8291 | 0.2101 | 0.1448 |
-| HistGradientBoosting | 79.56% | 63.92% | 52.86% | 71.80% | 0.5786 | 0.8417 | 0.2044 | 0.1412 |
-| LightGBM | 79.28% | 63.09% | 52.97% | 72.10% | 0.5756 | 0.8385 | 0.2072 | 0.1436 |
-| XGBoost | 78.42% | 61.27% | 51.10% | 70.82% | 0.5573 | 0.8268 | 0.2158 | 0.1491 |
-| **Model v2 (Selected & Calibrated)** | **80.70%** | **67.47%** | **52.67%** | **73.26%** | **0.6321** | **0.8466** | **0.1930** | **0.1350** |
+| **Model v2 — Default Threshold (`0.500`)** | **80.70%** | **67.47%** | 52.67% | 0.5916 | **0.8466** | **0.6640** | **0.1350** | 0.1930 / 0.2679 |
+| **Model v2 — Retention Mode (`0.3378`)** | 77.36% | 55.58% | **73.26%** | **0.6321** | **0.8466** | **0.6640** | **0.1350** | — |
 
-### Feature Engineering Highlights:
-The custom `TelcoFeatureEngineer` extracts signal from historical billing dynamics:
-- `billing_consistency_ratio`: Ratio of monthly bill to historical average spend
-- `price_increase_signal`: Binary flag identifying recent unannounced price hikes
-- `tenure_years`: Normalized lifecycle grouping
-- `early_tenure_flag`: High-vulnerability first 6-month onboarding window
-- `security_addon_count`: Composite count of active security, backup, and device protection tools
-- `streaming_addon_count`: Composite count of TV and movie services
+### Feature Engineering Highlights (`TelcoFeatureEngineer`)
+`ml/model/preprocessing.py` computes 14 domain features alongside the 4 base numerical columns and 15 categorical attributes:
+- **Billing Dynamics:** `billing_ratio` (total vs. expected charges), `avg_monthly_charges`, `charge_increase` (current bill vs. historical average)
+- **Lifecycle & Tenure:** `tenure_years`, `is_new_customer` (`tenure <= 6`), `is_long_tenure` (`tenure >= 48`)
+- **Service Density:** `streaming_count`, `security_support_count`, `total_addon_services`
+- **Risk Flags:** `has_internet`, `is_fiber_optic`, `is_month_to_month`, `is_electronic_check`, `is_single_senior`
+
+---
+
+## ⚙️ Prerequisites & Environment Setup
+
+- **Node.js** `>= 18.0.0`
+- **Python** 3.x with `pandas`, `numpy`, `scikit-learn`, `joblib` installed, plus `ml/requirements.txt` (`fastapi`, `uvicorn[standard]`, `matplotlib`)
+- **MongoDB** running locally (`mongodb://localhost:27017/churn_prediction`) or via MongoDB Atlas
+
+Configure environment files from the provided examples before starting the backend and frontend:
+
+1. **Backend (`server/.env` from `server/.env.example`):**
+   - `PORT=5000`
+   - `MONGODB_URI=mongodb://localhost:27017/churn_prediction`
+   - `JWT_SECRET=<your_secret>`
+   - `ML_SERVICE_URL=http://localhost:8000`
+   - `CLIENT_URL=http://localhost:3000`
+   - `USE_GEMINI_FALLBACK=false` *(optional cloud LLM override; offline ML counterfactual retention engine is active by default)*
+
+2. **Frontend (`client/.env` from `client/.env.example`):**
+   - `VITE_API_URL=http://localhost:5000/api`
 
 ---
 
@@ -110,31 +157,41 @@ The custom `TelcoFeatureEngineer` extracts signal from historical billing dynami
 
 ### 1. Python ML Service (Port 8000)
 ```powershell
-cd d:\Customer-Churn-Prediction\ml
+cd ml
+pip install -r requirements.txt
 python -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
+*(Optional: retrain `churn_model.pkl`, `model_metadata.json`, and `feature_importance.png` via `python model/train_model.py`)*
 
 ### 2. Node.js Express Backend (Port 5000)
 ```powershell
-cd d:\Customer-Churn-Prediction\server
+cd server
+npm install
 npm run dev
 ```
 
-### 3. React Vite Frontend (Port 5173)
+### 3. React Vite Frontend (Port 3000)
 ```powershell
-cd d:\Customer-Churn-Prediction\client
+cd client
+npm install
 npm run dev
 ```
 
 ---
 
 ## 🛡️ Default Demo Credentials
+
+On startup, `server/config/seedAdmin.js` idempotently seeds a default administrator account along with 20 sample customers and risk predictions:
 - **Email:** `admin@churnai.com`
 - **Password:** `password123`
 
 ---
 
 ## 🧪 Verification & Health Check Endpoints
-- **Express Health:** `GET http://localhost:5000/api/health`
-- **FastAPI Health:** `GET http://localhost:8000/health`
-- **Frontend Dashboard:** `http://localhost:5173/dashboard`
+
+- **Express Backend Health:** `GET http://localhost:5000/api/health`
+- **FastAPI ML Health:** `GET http://localhost:8000/health`
+- **FastAPI Model Metadata:** `GET http://localhost:8000/model-info`
+- **FastAPI Retention Engine Info:** `GET http://localhost:8000/retention-info`
+- **FastAPI Swagger Docs:** `http://localhost:8000/docs`
+- **Frontend Dashboard:** `http://localhost:3000/dashboard`
