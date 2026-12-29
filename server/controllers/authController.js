@@ -1,5 +1,6 @@
 const { validationResult } = require('express-validator')
 const jwt = require('jsonwebtoken')
+const { metric } = require('@vercel/functions')
 const User = require('../models/User')
 
 // ── Helper: sign a JWT ────────────────────────────────────────
@@ -37,6 +38,7 @@ const register = async (req, res, next) => {
 
     // Sign a token immediately so the user can start using the app
     const token = signToken(user.id)
+    metric('auth.register', 1, { outcome: 'success' })
 
     return res.status(201).json({
       success: true,
@@ -45,6 +47,7 @@ const register = async (req, res, next) => {
       user,
     })
   } catch (err) {
+    metric('auth.register', 1, { outcome: 'error' })
     next(err)
   }
 }
@@ -92,12 +95,15 @@ const login = async (req, res, next) => {
       createdAt: userRow.createdAt,
     }
 
+    metric('auth.login', 1, { outcome: 'success' })
+
     return res.status(200).json({
       success: true,
       token,
       user,
     })
   } catch (err) {
+    metric('auth.login', 1, { outcome: 'error' })
     next(err)
   }
 }
