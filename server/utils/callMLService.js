@@ -1,7 +1,10 @@
 const axios = require('axios')
+const { metric } = require('@vercel/functions')
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8000'
-const ML_TIMEOUT_MS  = 15000  // 15 seconds
+const getMLServiceUrl = () =>
+  (process.env.ML_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '')
+
+const ML_TIMEOUT_MS = 30000  // 30 seconds (accommodates serverless cold starts)
 
 /**
  * Send a customer's features to the Python ML service and get a prediction back.
@@ -13,9 +16,11 @@ const ML_TIMEOUT_MS  = 15000  // 15 seconds
  * when the Python service is offline.
  */
 const callMLService = async (customerData) => {
+  const mlServiceUrl = getMLServiceUrl()
+  const startedAt = performance.now()
   try {
     const response = await axios.post(
-      `${ML_SERVICE_URL}/predict`,
+      `${mlServiceUrl}/predict`,
       { customer: customerData },
       {
         timeout: ML_TIMEOUT_MS,
@@ -33,6 +38,9 @@ const callMLService = async (customerData) => {
       throw new Error('ML service returned an unexpected response format.')
     }
 
+    metric('ml.prediction', 1, { outcome: 'success' })
+    metric('ml.prediction.duration_ms', Math.round(performance.now() - startedAt), { outcome: 'success' })
+
     return {
       prediction:              data.prediction,          // 'Yes' or 'No'
       churnProbability:        data.churn_probability,   // 0.0 – 1.0
@@ -42,10 +50,12 @@ const callMLService = async (customerData) => {
       retentionRecommendation: data.retention_recommendation || null,
     }
   } catch (err) {
+    metric('ml.prediction', 1, { outcome: 'error' })
+    metric('ml.prediction.duration_ms', Math.round(performance.now() - startedAt), { outcome: 'error' })
     // ── ML service is offline ──────────────────────────────────
     if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
       const mlError = new Error(
-        'ML service is not running. Start the Python service at ' + ML_SERVICE_URL
+        'ML service is not running. Start the Python service at ' + mlServiceUrl
       )
       mlError.type = 'ML_SERVICE_ERROR'
       throw mlError

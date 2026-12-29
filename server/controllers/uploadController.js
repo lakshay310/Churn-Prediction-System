@@ -1,5 +1,6 @@
 const csv      = require('csv-parser')
 const { Readable } = require('stream')
+const { waitUntil, metric } = require('@vercel/functions')
 const Customer = require('../models/Customer')
 const Prediction = require('../models/Prediction')
 const { callMLService, customerToMLPayload } = require('../utils/callMLService')
@@ -119,18 +120,15 @@ const uploadCSV = async (req, res, next) => {
     }
 
     // ── Auto-run ML predictions for all newly inserted customers ──
-    // We do this AFTER responding so the user doesn't wait for it.
-    // The predictions appear in MongoDB and the dashboard refreshes them.
+    // waitUntil keeps the Vercel Function alive after responding so background scoring finishes.
     if (inserted > 0) {
-      setImmediate(async () => {
+      const scoreUploadedCustomers = async () => {
         try {
           const { customers } = await Customer.findAll({ limit: 10000 })
-          // Only predict customers who don't have a recent prediction
           for (const customer of customers) {
             try {
               const mlPayload = customerToMLPayload(customer)
               const mlResult  = await callMLService(mlPayload)
-              // upsert: if prediction exists update it, otherwise create
               await Prediction.create({
                 customerId:              customer.id,
                 churnProbability:        mlResult.churnProbability,
@@ -147,11 +145,17 @@ const uploadCSV = async (req, res, next) => {
         } catch (bgErr) {
           console.error('[upload] Background ML prediction error:', bgErr.message)
         }
-      })
+      }
+
+      waitUntil(scoreUploadedCustomers())
     }
+
+    metric('upload.csv', 1, { outcome: 'success' })
+    metric('upload.rows_inserted', inserted)
 
     return res.status(200).json(response)
   } catch (err) {
+    metric('upload.csv', 1, { outcome: 'error' })
     next(err)
   }
 }
