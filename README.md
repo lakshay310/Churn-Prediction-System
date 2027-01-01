@@ -1,197 +1,600 @@
-# ChurnGuard AI — Enterprise Customer Churn Prediction & Retention Platform
+# ChurnGuard AI
+### Enterprise Customer Churn Prediction & Retention Intelligence Platform
 
-> **"Predict Churn. Understand Customers. Retain Smarter."**
+<p align="center">
+  <strong>Predict Churn. Understand Customers. Retain Smarter.</strong>
+</p>
 
-ChurnGuard AI is an enterprise analytics platform for telecommunications customer churn prediction, directional feature explainability, and prescriptive retention strategy optimization. It pairs a calibrated scikit-learn machine learning pipeline with a 100% offline counterfactual retention engine (zero external API keys required).
-
----
-
-## 🌟 Key Platform Capabilities
-
-1. **Production Calibrated Machine Learning (`Model v2`)**
-   - **80.70% Accuracy** and **67.47% Precision** on the 1,409-row stratified holdout test set (`52.67%` Recall, `0.5916` F1 Score at default `0.5` threshold)
-   - **0.8466 ROC-AUC**, **0.6640 PR-AUC**, and **0.1350 Brier Score** with L2-regularized Logistic Regression (`C=0.2`) and `TelcoFeatureEngineer`
-   - **Retention Mode Threshold Tuning (`0.3378`)** yielding **73.26% Recall** (`0.6321` F1 Score) for proactive at-risk intervention
-   - Per-customer directional feature attribution explainability (`"Why this customer may churn"`)
-
-2. **Offline Prescriptive ML & Counterfactual Retention Engine**
-   - Powered by `RetentionEngine` (`ml/model/retention_engine.py`) inside the Python FastAPI service—runs **100% offline with zero API keys**
-   - Simulates candidate telecom interventions (12-Month & 24-Month Contract Locks, Fiber Care & Priority Tech Support, All-in-One Retention Bundle, AutoPay Transition Perks, VIP Tenured Rewards, or Loyalty Check-In) directly through `churn_model.pkl` to rank offers by risk reduction uplift minus cost penalty
-   - Outputs quantified post-intervention churn probabilities (`simulatedNewProbability`, `simulatedRiskReduction`), urgency tiers (`HIGH` / `MEDIUM` / `LOW`), agent actions, and ready-to-send customer engagement scripts
-   - Includes a Node.js in-house rule-based fallback (`server/utils/geminiService.js`) with optional opt-in Gemini synthesis (`USE_GEMINI_FALLBACK=true`, disabled by default)
-
-3. **Enterprise Dark Design System**
-   - Design tokens (`client/src/index.css`): Background (`#080B14`), Sidebar (`#0D1220`), Surfaces (`#111827`), Elevated (`#151D2F`), Accents (`#818CF8`, `#A78BFA`, `#22D3EE`), Risk Tiers (`#FB7185`, `#FBBF24`, `#34D399`)
-   - Responsive sidebar & top-bar shell (`Sidebar.jsx`, `Navbar.jsx`) with Recharts analytics and SVG circular probability gauges (`ChurnGauge.jsx`)
-   - Built for desktop, laptop, tablet, and mobile viewports with dark-mode contrast and keyboard-accessible controls
-
-4. **Multi-Step Prediction Studio, Retention Dossier & Bulk CSV Ingestion**
-   - **5-Step Guided Prediction Wizard** (`Profile`, `Usage`, `Experience`, `Review`, `Intelligence`) with live churn scoring, copyable outreach scripts, and retention outcome logging
-   - **Customer Retention Dossier** (`CustomerDetail.jsx`) with profile/billing/service quadrants, live prediction recalculation (`POST /api/predictions/recalculate/:customerId`), and retention status tracking (`PENDING`, `OFFERED`, `ACCEPTED`, `DECLINED`)
-   - **Pre-Validation CSV Batch Uploader** (`UploadCSV.jsx`, 10 MB backend limit) with 5-row preview, missing header warnings, duplicate ID detection, downloadable CSV template & validation error report, and asynchronous background ML scoring
-   - **Reporting & Playbooks** (`Reports.jsx`) featuring portfolio risk breakdowns, contract & payment-channel analytics, AI Retention Playbooks, and CSV / printable HTML-to-PDF exports
+<p align="center">
+  <a href="https://churn-prediction-system-five.vercel.app/">
+    <img src="https://img.shields.io/badge/Live%20Demo-Visit%20Website-6366F1?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo"/>
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React"/>
+  <img src="https://img.shields.io/badge/Node.js-Express-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js"/>
+  <img src="https://img.shields.io/badge/Machine%20Learning-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="Machine Learning"/>
+  <img src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+</p>
 
 ---
 
-## 🏗️ Architecture & Component Topology
+## 🌐 Live Application
 
+**Experience ChurnGuard AI:**  
+[https://churn-prediction-system-five.vercel.app/](https://churn-prediction-system-five.vercel.app/)
+
+ChurnGuard AI is an enterprise-oriented customer analytics and retention platform designed to help telecommunications businesses identify customers at risk of leaving, understand the factors influencing their decisions, and develop targeted retention strategies.
+
+The platform combines a calibrated machine learning pipeline, customer analytics, explainable predictions, and an offline counterfactual retention engine to transform churn predictions into actionable business decisions.
+
+Unlike traditional churn prediction systems that simply classify customers as likely to leave or stay, ChurnGuard AI also evaluates potential retention interventions and estimates their impact on individual customer churn probabilities.
+
+## 📌 Table of Contents
+
+- [Overview](#-overview)
+- [Key Features](#-key-features)
+- [Machine Learning Architecture](#-machine-learning-architecture)
+- [Model Performance](#-model-performance)
+- [Retention Intelligence Engine](#-retention-intelligence-engine)
+- [System Architecture](#-system-architecture)
+- [Technology Stack](#-technology-stack)
+- [Project Structure](#-project-structure)
+- [Installation and Setup](#-installation-and-setup)
+- [Environment Configuration](#-environment-configuration)
+- [API Endpoints](#-api-endpoints)
+- [Demo Credentials](#-demo-credentials)
+- [Future Improvements](#-future-improvements)
+
+---
+
+## 🎯 Overview
+
+Customer churn is one of the major challenges faced by subscription-based businesses, particularly telecommunications companies.
+
+Acquiring new customers is often more expensive than retaining existing ones. However, identifying customers who are likely to discontinue their subscriptions before they actually leave remains a challenging task.
+
+ChurnGuard AI addresses this problem through an integrated analytics platform that:
+
+- Predicts customer churn using a trained machine learning model.
+- Identifies important customer characteristics associated with churn.
+- Provides individual customer risk assessments.
+- Simulates different retention strategies using counterfactual predictions.
+- Recommends interventions based on estimated risk reduction and intervention cost.
+- Provides portfolio-level analytics and downloadable reports.
+
+The system uses the Kaggle Telco Customer Churn dataset containing 7,043 customer records for model development and evaluation.
+
+---
+
+## ✨ Key Features
+
+### 1. Intelligent Customer Churn Prediction
+
+- Calibrated Logistic Regression machine learning pipeline.
+- Customer-level churn probability estimation.
+- Configurable prediction thresholds.
+- Default prediction mode and high-recall retention mode.
+- Directional feature attribution explaining factors associated with customer churn.
+- Model evaluation through stratified train-test splitting and 5-fold cross-validation.
+
+### 2. Counterfactual Retention Intelligence
+
+An offline retention recommendation engine that evaluates hypothetical customer interventions using the trained ML model.
+
+Available retention strategies include:
+
+- 12-month and 24-month contract offers.
+- Fiber care and priority technical support.
+- All-in-one retention bundles.
+- AutoPay transition incentives.
+- VIP loyalty rewards.
+- Personalized loyalty check-ins.
+
+Each intervention is evaluated using simulated churn probabilities, estimated risk reduction, and cost penalties.
+
+### 3. Enterprise Analytics Dashboard
+
+- Customer portfolio overview.
+- Overall churn and retention statistics.
+- High-, medium-, and low-risk customer segmentation.
+- Contract and payment-channel analytics.
+- Customer behavior visualizations.
+- Interactive charts and executive-level KPIs.
+
+### 4. Customer Management & Retention Dossiers
+
+- Centralized customer directory.
+- Searchable and filterable customer records.
+- Individual customer profiles.
+- Billing, service, and subscription information.
+- Live prediction recalculation.
+- Retention status tracking:
+  - PENDING
+  - OFFERED
+  - ACCEPTED
+  - DECLINED
+
+### 5. Guided Prediction Studio
+
+A five-step prediction workflow:
+
+1. Profile – Enter customer information.
+2. Usage – Provide service and usage details.
+3. Experience – Configure customer experience attributes.
+4. Review – Validate customer information.
+5. Intelligence – Generate churn predictions and retention recommendations.
+
+### 6. Bulk CSV Data Processing
+
+- Drag-and-drop CSV uploads.
+- Dataset schema validation.
+- Five-row data preview.
+- Missing-column warnings.
+- Duplicate customer ID detection.
+- Downloadable CSV templates.
+- Validation error reports.
+- Asynchronous background ML scoring.
+
+### 7. Reporting & Retention Playbooks
+
+- Portfolio risk breakdowns.
+- Contract and payment analytics.
+- AI-assisted retention playbooks.
+- Actionable customer engagement recommendations.
+- CSV report exports.
+- Printable HTML-to-PDF reports.
+
+---
+
+## 🧠 Machine Learning Architecture
+
+ChurnGuard AI uses a calibrated Logistic Regression pipeline built with scikit-learn.
+
+### Model Development
+
+The Kaggle Telco Customer Churn dataset contains 7,043 customer records.
+
+The development process includes:
+
+1. Data cleaning and preprocessing.
+2. Handling missing and inconsistent values.
+3. Numerical and categorical feature transformation.
+4. Domain-specific feature engineering.
+5. Stratified training and testing.
+6. Candidate model benchmarking using 5-fold stratified cross-validation.
+7. Logistic Regression optimization and probability calibration.
+8. Holdout evaluation and decision threshold tuning.
+
+### Candidate Model Comparison
+
+The following classifiers were benchmarked using 5-fold stratified cross-validation on 5,634 training samples.
+
+| Model | Accuracy | Precision | Recall | F1 Score | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| Balanced Logistic Regression | 75.35% | 52.34% | 79.46% | 0.6310 | 0.8479 |
+| Random Forest | 76.09% | 53.39% | 78.46% | 0.6353 | 0.8471 |
+| HistGradientBoosting | 76.62% | 54.51% | 72.24% | 0.6213 | 0.8330 |
+| XGBoost | 75.44% | 52.47% | 79.06% | 0.6307 | 0.8483 |
+| **Optimized Logistic Regression** | **80.67%** | **67.44%** | **52.64%** | **0.5906** | **0.8479** |
+
+The optimized Logistic Regression model was selected for its improved classification precision and overall accuracy while maintaining strong probability discrimination.
+
+### Feature Engineering
+
+The custom `TelcoFeatureEngineer` transformer generates 14 domain-specific features alongside the original numerical and categorical attributes.
+
+| Feature Category | Engineered Features |
+|---|---|
+| Billing Dynamics | billing_ratio, avg_monthly_charges, charge_increase |
+| Customer Lifecycle | tenure_years, is_new_customer, is_long_tenure |
+| Service Density | streaming_count, security_support_count, total_addon_services |
+| Risk Indicators | has_internet, is_fiber_optic, is_month_to_month, is_electronic_check, is_single_senior |
+
+These features help the model capture relationships between customer tenure, billing behavior, service subscriptions, and churn risk.
+
+---
+
+## 📊 Model Performance
+
+The final model was evaluated on a separate stratified holdout test set containing 1,409 records.
+
+### Default Prediction Mode
+
+<details>
+<summary><strong>Model v2 — Default Threshold (0.500)</strong></summary>
+
+| Metric | Result |
+|---|---:|
+| Accuracy | 80.70% |
+| Precision | 67.47% |
+| Recall | 52.67% |
+| F1 Score | 0.5916 |
+| ROC-AUC | 0.8466 |
+| PR-AUC | 0.6640 |
+| Brier Score | 0.1350 |
+
+</details>
+
+### Retention Mode
+
+Retention Mode lowers the classification threshold to prioritize identifying more potentially churning customers.
+
+| Metric | Default Mode | Retention Mode |
+|---|---:|---:|
+| Threshold | 0.5000 | 0.3378 |
+| Accuracy | 80.70% | 77.36% |
+| Precision | 67.47% | 55.58% |
+| Recall | 52.67% | **73.26%** |
+| F1 Score | 0.5916 | **0.6321** |
+| ROC-AUC | 0.8466 | 0.8466 |
+
+**Why two prediction modes?**
+
+- Default Mode prioritizes precision, reducing false-positive churn predictions.
+- Retention Mode prioritizes recall, identifying more potentially churning customers for proactive intervention.
+
+This allows businesses to choose an operating threshold based on their retention objectives and intervention capacity.
+
+---
+
+## 🔄 Retention Intelligence Engine
+
+One of the distinguishing components of ChurnGuard AI is its counterfactual retention engine.
+
+Implemented in:
+
+`ml/model/retention_engine.py`
+
+Instead of generating generic retention suggestions, the engine evaluates hypothetical interventions by modifying customer attributes and passing the resulting customer profiles through the trained machine learning pipeline.
+
+### How It Works
+
+1. Receives an existing customer profile and predicted churn probability.
+2. Generates candidate retention interventions.
+3. Simulates the effect of each intervention on customer attributes.
+4. Recalculates churn probability using the trained ML model.
+5. Measures the estimated risk reduction.
+6. Applies intervention cost penalties.
+7. Ranks candidate interventions.
+8. Generates actionable recommendations and customer engagement scripts.
+
+### Example Output
+
+| Output | Description |
+|---|---|
+| Original Probability | Predicted churn probability before intervention |
+| Simulated Probability | Estimated churn probability after intervention |
+| Risk Reduction | Difference between original and simulated probability |
+| Urgency Tier | HIGH, MEDIUM, or LOW |
+| Recommended Action | Suggested retention intervention |
+| Engagement Script | Customer communication suggestion |
+
+**Important:** These are model-based counterfactual estimates, not guaranteed real-world intervention outcomes. Actual retention effectiveness requires validation using real intervention data.
+
+### Offline Architecture
+
+The retention engine operates locally within the Python FastAPI service.
+
+- No external API key is required.
+- Uses the trained `churn_model.pkl` artifact.
+- Provides deterministic, model-driven recommendations.
+- Includes an in-house Node.js rule-based fallback.
+- Optional Gemini integration is disabled by default.
+
+---
+
+## 🏗️ System Architecture
+
+ChurnGuard AI follows a modular three-service architecture.
+
+```text
+                   CHURNGUARD AI
+                         |
+             +-----------+-----------+
+             |                       |
+        React Frontend          User Interface
+             |
+             | REST API
+             v
+       Node.js + Express
+             |
+       +-----+------+
+       |            |
+       v            v
+   PostgreSQL    FastAPI ML
+    (Neon)       Microservice
+                    |
+              +-----+------+
+              |            |
+              v            v
+         Churn Model   Retention Engine
+         (sklearn)     (Counterfactual)
+              |            |
+              +------+-----+
+                     |
+              Predictions &
+             Recommendations
+                     |
+                     v
+              React Dashboard
 ```
+
+### Architecture Responsibilities
+
+| Service | Responsibility |
+|---|---|
+| React + Vite | Frontend, dashboards, forms, analytics |
+| Node.js + Express | REST APIs, authentication, business logic |
+| PostgreSQL + Neon | Persistent users, customers, predictions |
+| Python + FastAPI | ML inference and retention intelligence |
+| scikit-learn | Classification, probability prediction and calibration |
+
+---
+
+## 🛠️ Technology Stack
+
+### Frontend
+- React 18
+- JavaScript (ES6+)
+- Vite
+- React Router
+- Recharts
+- Axios
+- CSS3
+
+### Backend
+- Node.js
+- Express.js
+- JWT Authentication
+- RESTful APIs
+- Helmet
+- CORS
+- Rate Limiting
+
+### Machine Learning
+- Python
+- Pandas
+- NumPy
+- Scikit-learn
+- Joblib
+- FastAPI
+- Uvicorn
+- Logistic Regression
+- Probability Calibration
+- Feature Engineering
+- Stratified Cross-Validation
+
+### Database & Deployment
+- PostgreSQL
+- Neon Serverless PostgreSQL
+- Vercel
+- Environment-based configuration
+
+---
+
+## 📁 Project Structure
+
+```text
 customer-churn/
-├── client/                         # React 18 + Vite Frontend (Port 3000)
-│   ├── public/favicon.svg
-│   ├── src/
-│   │   ├── assets/mockData.js      # Offline fallback demo datasets
-│   │   ├── components/             # Reusable UI Components
-│   │   │   ├── ChartPanel.jsx      # Styled Recharts container wrapper
-│   │   │   ├── ChurnGauge.jsx      # SVG circular churn probability gauge
-│   │   │   ├── CustomerTable.jsx   # Searchable, sortable, multi-filtered table
-│   │   │   ├── ManualPredictionForm.jsx # 5-step guided prediction wizard
-│   │   │   ├── Navbar.jsx          # Breadcrumbs, global search, alerts, user menu
-│   │   │   ├── PredictionCard.jsx  # Prediction summary card with retention preview
-│   │   │   ├── Sidebar.jsx         # Collapsible grouped enterprise navigation
-│   │   │   └── UploadCSV.jsx       # Drag-and-drop CSV ingestion & pre-validation
-│   │   ├── context/AuthContext.jsx # JWT auth state & persistence
-│   │   ├── pages/                  # Application Routes
-│   │   │   ├── Dashboard.jsx       # Executive KPIs & 6-chart intelligence grid
-│   │   │   ├── Customers.jsx       # Unified DB + manual customer directory
-│   │   │   ├── CustomerDetail.jsx  # Customer Retention Dossier & action modal
-│   │   │   ├── PredictionResults.jsx # Prediction cards grid & risk filter tabs
-│   │   │   ├── UploadData.jsx      # Dataset ingestion workspace & schema guide
-│   │   │   ├── Reports.jsx         # Portfolio analytics, playbooks, CSV/PDF export
-│   │   │   └── Login.jsx           # JWT login/register with demo quick-fill
-│   │   ├── services/api.js         # Centralized Axios API client
-│   │   ├── utils/manualPredictions.js # LocalStorage helper for manual runs
-│   │   ├── App.jsx                 # Protected routing & layout shell
-│   │   ├── index.css               # ChurnGuard AI dark design tokens
-│   │   └── index.jsx               # React entry point
-│   ├── .env.example
-│   ├── vite.config.js
-│   └── package.json
-├── server/                         # Node.js + Express Backend API (Port 5000)
+│
+├── client/
+│   ├── public/
+│   └── src/
+│       ├── assets/
+│       ├── components/
+│       │   ├── ChartPanel.jsx
+│       │   ├── ChurnGauge.jsx
+│       │   ├── CustomerTable.jsx
+│       │   ├── ManualPredictionForm.jsx
+│       │   ├── Navbar.jsx
+│       │   ├── PredictionCard.jsx
+│       │   ├── Sidebar.jsx
+│       │   └── UploadCSV.jsx
+│       ├── context/
+│       ├── pages/
+│       ├── services/
+│       ├── utils/
+│       ├── App.jsx
+│       └── index.css
+│
+├── server/
 │   ├── config/
-│   │   ├── db.js                   # PostgreSQL (Neon) connection pool & schema init
-│   │   └── seedAdmin.js            # Idempotent demo admin & 20 customers seeder
-│   ├── controllers/                # auth, customer, prediction, upload controllers
-│   ├── middleware/                 # JWT authMiddleware & errorHandler
-│   ├── models/                     # PostgreSQL data models (Customer, Prediction, User)
-│   ├── routes/                     # /api/auth, /api/customers, /api/predictions, /api/upload
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
 │   ├── utils/
-│   │   ├── callMLService.js        # Node.js → FastAPI Python ML bridge
-│   │   └── geminiService.js        # ML recommendation passthrough, rules fallback & optional Gemini override
-│   ├── test_retention_rules.js     # Standalone retention rules test script
-│   ├── server.js                   # Express app, Helmet, CORS, rate limiting & routes
-│   ├── .env.example
-│   └── package.json
-├── ml/                             # Python FastAPI Microservice & ML Pipeline (Port 8000)
+│   └── server.js
+│
+├── ml/
 │   ├── data/
-│   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv # Kaggle Telco dataset (7,043 rows)
 │   ├── model/
-│   │   ├── preprocessing.py        # TelcoFeatureEngineer & dataset cleaner
-│   │   ├── retention_engine.py     # Offline counterfactual RetentionEngine
-│   │   ├── train_model.py          # 5-fold Stratified CV training & benchmarking
-│   │   ├── churn_model.pkl         # Fitted production sklearn pipeline artifact
-│   │   ├── model_metadata.json     # Production metrics & CV benchmark summary
-│   │   └── feature_importance.png  # Top 15 risk/retention drivers chart
-│   ├── app.py                      # FastAPI service (/health, /model-info, /retention-info, /predict)
-│   ├── analyze_dataset.py          # Exploratory Telco churn breakdown script
-│   ├── test_model_pipeline.py      # Inference smoke-test script
-│   ├── package.json                # Convenience npm scripts for ML service
+│   │   ├── preprocessing.py
+│   │   ├── retention_engine.py
+│   │   ├── train_model.py
+│   │   ├── churn_model.pkl
+│   │   └── model_metadata.json
+│   ├── app.py
+│   ├── analyze_dataset.py
 │   └── requirements.txt
+│
 └── database/
-    ├── README.md                   # Neon PostgreSQL connection & schema guide
-    └── schema.sql                  # PostgreSQL DDL schema & triggers
+    ├── README.md
+    └── schema.sql
 ```
 
 ---
 
-## 📊 Machine Learning Model Benchmarks
+## ⚙️ Installation and Setup
 
-A 5-fold Stratified Cross-Validation benchmark was conducted across candidate classifiers on the Kaggle Telco Customer Churn training split (`5,634` rows out of `7,043` total samples):
+### Prerequisites
 
-| Model Candidate (5-Fold CV) | Accuracy | Precision | Recall | F1 Score | ROC-AUC | PR-AUC |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Baseline Logistic Regression (Balanced) | 75.35% | 52.34% | 79.46% | 0.6310 | 0.8479 | 0.6656 |
-| Random Forest Classifier | 76.09% | 53.39% | 78.46% | 0.6353 | 0.8471 | 0.6594 |
-| HistGradientBoosting Classifier | 76.62% | 54.51% | 72.24% | 0.6213 | 0.8330 | 0.6311 |
-| XGBoost Classifier | 75.44% | 52.47% | 79.06% | 0.6307 | 0.8483 | 0.6659 |
-| **Optimized Calibrated Logistic Regression (`C=0.2`)** | **80.67%** | **67.44%** | **52.64%** | **0.5906** | **0.8479** | **0.6666** |
+Make sure the following are installed:
 
-### Holdout Test Set Performance (`N = 1,409`, 20% Stratified Split)
+- Node.js 18 or later
+- Python 3.x
+- PostgreSQL or a Neon PostgreSQL account
+- Git
 
-| Evaluation Mode | Accuracy | Precision | Recall | F1 Score | ROC-AUC | PR-AUC | Brier Score | MAE (Discrete / Proba) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Model v2 — Default Threshold (`0.500`)** | **80.70%** | **67.47%** | 52.67% | 0.5916 | **0.8466** | **0.6640** | **0.1350** | 0.1930 / 0.2679 |
-| **Model v2 — Retention Mode (`0.3378`)** | 77.36% | 55.58% | **73.26%** | **0.6321** | **0.8466** | **0.6640** | **0.1350** | — |
+### 1. Clone the Repository
 
-### Feature Engineering Highlights (`TelcoFeatureEngineer`)
-`ml/model/preprocessing.py` computes 14 domain features alongside the 4 base numerical columns and 15 categorical attributes:
-- **Billing Dynamics:** `billing_ratio` (total vs. expected charges), `avg_monthly_charges`, `charge_increase` (current bill vs. historical average)
-- **Lifecycle & Tenure:** `tenure_years`, `is_new_customer` (`tenure <= 6`), `is_long_tenure` (`tenure >= 48`)
-- **Service Density:** `streaming_count`, `security_support_count`, `total_addon_services`
-- **Risk Flags:** `has_internet`, `is_fiber_optic`, `is_month_to_month`, `is_electronic_check`, `is_single_senior`
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd customer-churn
+```
 
----
+### 2. Start the Python ML Service
 
-## ⚙️ Prerequisites & Environment Setup
-
-- **Node.js** `>= 18.0.0`
-- **Python** 3.x with `pandas`, `numpy`, `scikit-learn`, `joblib` installed, plus `ml/requirements.txt` (`fastapi`, `uvicorn[standard]`, `matplotlib`)
-- **PostgreSQL** via [Neon PostgreSQL](https://neon.tech) (serverless Postgres) or a local PostgreSQL 14+ instance
-
-Configure environment files from the provided examples before starting the backend and frontend:
-
-1. **Backend (`server/.env` from `server/.env.example`):**
-   - `PORT=5000`
-   - `DATABASE_URL=postgresql://user:password@ep-example-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require` *(or local `postgresql://postgres:postgres@localhost:5432/churn_prediction`)*
-   - `JWT_SECRET=<your_secret>`
-   - `ML_SERVICE_URL=http://localhost:8000`
-   - `CLIENT_URL=http://localhost:3000`
-   - `USE_GEMINI_FALLBACK=false` *(optional cloud LLM override; offline ML counterfactual retention engine is active by default)*
-
-2. **Frontend (`client/.env` from `client/.env.example`):**
-   - `VITE_API_URL=http://localhost:5000/api`
-
----
-
-## 🚀 Running All Services
-
-### 1. Python ML Service (Port 8000)
-```powershell
+```bash
 cd ml
+
 pip install -r requirements.txt
+
 python -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
-*(Optional: retrain `churn_model.pkl`, `model_metadata.json`, and `feature_importance.png` via `python model/train_model.py`)*
 
-### 2. Node.js Express Backend (Port 5000)
-```powershell
+The ML service will run at:
+
+`http://localhost:8000`
+
+### 3. Start the Node.js Backend
+
+Open another terminal:
+
+```bash
 cd server
+
 npm install
+
 npm run dev
 ```
 
-### 3. React Vite Frontend (Port 3000)
-```powershell
+The Express backend will run at:
+
+`http://localhost:5000`
+
+### 4. Start the React Frontend
+
+Open another terminal:
+
+```bash
 cd client
+
 npm install
+
 npm run dev
 ```
 
----
+The frontend will run at:
 
-## 🛡️ Default Demo Credentials
-
-On startup, `server/config/seedAdmin.js` idempotently seeds a default administrator account along with 20 sample customers and risk predictions:
-- **Email:** `admin@churnai.com`
-- **Password:** `password123`
+`http://localhost:3000`
 
 ---
 
-## 🧪 Verification & Health Check Endpoints
+## 🔐 Environment Configuration
 
-- **Express Backend Health:** `GET http://localhost:5000/api/health`
-- **FastAPI ML Health:** `GET http://localhost:8000/health`
-- **FastAPI Model Metadata:** `GET http://localhost:8000/model-info`
-- **FastAPI Retention Engine Info:** `GET http://localhost:8000/retention-info`
-- **FastAPI Swagger Docs:** `http://localhost:8000/docs`
-- **Frontend Dashboard:** `http://localhost:3000/dashboard`
+Create the following environment files.
+
+### Backend — `server/.env`
+
+```env
+PORT=5000
+
+DATABASE_URL=postgresql://user:password@host/database?sslmode=require
+
+JWT_SECRET=your_secure_jwt_secret
+
+ML_SERVICE_URL=http://localhost:8000
+
+CLIENT_URL=http://localhost:3000
+
+USE_GEMINI_FALLBACK=false
+```
+
+### Frontend — `client/.env`
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+Configure the environment variables with your actual database credentials and deployment URLs before running the application.
+
+Never commit `.env` files or production secrets to GitHub.
+
+---
+
+## 🔌 API Endpoints
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Register a user |
+| POST | `/api/auth/login` | Authenticate a user |
+
+### Customers
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/customers` | Retrieve customers |
+| GET | `/api/customers/:id` | Retrieve customer details |
+| POST | `/api/customers` | Create a customer |
+
+### Predictions
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/predictions` | Retrieve predictions |
+| POST | `/api/predictions` | Generate churn prediction |
+| POST | `/api/predictions/recalculate/:customerId` | Recalculate customer churn risk |
+
+### ML Service
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | ML service health |
+| GET | `/model-info` | Model metadata |
+| GET | `/retention-info` | Retention engine information |
+| POST | `/predict` | Generate ML predictions |
+
+For interactive API documentation, visit:
+
+`http://localhost:8000/docs`
+
+---
+
+## 🔑 Demo Credentials
+
+The backend includes an idempotent demo seeder for local development.
+
+| Field | Value |
+|---|---|
+| Email | admin@churnai.com |
+| Password | password123 |
+
+**Note:** Demo credentials are intended for development and demonstration only. Do not use default credentials in production.
+
+---
+
+## 🚀 Future Improvements
+
+- Integration of real-time customer behavior data.
+- Advanced explainability using SHAP.
+- A/B testing framework for retention strategies.
+- Model drift monitoring and automated retraining.
+- Real-world intervention outcome tracking.
+- Advanced customer lifetime value prediction.
+- Automated retention campaign optimization.
+- Multi-tenant analytics for enterprise customers.
+
+---
+
+## 💡 Project Objective
+
+ChurnGuard AI demonstrates how machine learning can move beyond traditional prediction and support practical business decision-making.
+
+By combining predictive analytics, customer-level explainability, counterfactual intervention simulation, and enterprise dashboards, the platform provides a complete workflow for identifying churn risk and exploring data-driven retention strategies.
+
+<p align="center">
+  <strong>Built with Machine Learning, Full-Stack Engineering & Data-Driven Intelligence.</strong>
+</p>
