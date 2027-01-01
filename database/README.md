@@ -20,6 +20,10 @@
    - `server/.env` as `DATABASE_URL=...` for local development
    - **Vercel Project Settings → Environment Variables** as `DATABASE_URL` (auto-provisioned if added via Vercel Marketplace)
 
+For Vercel deployments, make sure the variable is enabled for every environment you use (Production and Preview, if applicable), then redeploy. The value must be the hosted database's pooled connection string, not the local example below. Vercel Functions cannot connect to `localhost:5432`.
+
+If the backend logs `ECONNREFUSED 127.0.0.1:5432`, `DATABASE_URL` is missing from that deployment or still points to a local database. Configure it in the Vercel project settings, then redeploy the backend.
+
 ---
 
 ## 📁 Tables & Schema Structure

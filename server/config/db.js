@@ -11,14 +11,32 @@ const globalCache = globalThis.__churnGuardPgCache || {
 globalThis.__churnGuardPgCache = globalCache
 
 function getConnectionString() {
-  return (
+  const connectionString =
     process.env.DATABASE_URL_POOLED ||
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
     process.env.DATABASE_URL_UNPOOLED ||
-    process.env.POSTGRES_URL_NON_POOLING ||
-    'postgresql://postgres:postgres@localhost:5432/churn_prediction'
-  )
+    process.env.POSTGRES_URL_NON_POOLING
+
+  if (connectionString) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      /(?:localhost|127\.0\.0\.1|\[::1\])/i.test(connectionString)
+    ) {
+      throw new Error(
+        'A hosted PostgreSQL URL is required in production. Configure DATABASE_URL in Vercel; localhost is not reachable from a Vercel Function.'
+      )
+    }
+    return connectionString
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'DATABASE_URL is not configured. Add a hosted PostgreSQL connection string to the Vercel project environment variables.'
+    )
+  }
+
+  return 'postgresql://postgres:postgres@localhost:5432/churn_prediction'
 }
 
 function buildSslConfig(connectionString) {
