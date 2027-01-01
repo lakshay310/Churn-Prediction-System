@@ -96,7 +96,7 @@ function deriveRiskLevel(probability) {
 }
 
 /**
- * Convert a Mongoose Customer document (camelCase DB fields) to the
+ * Convert a Customer record (camelCase DB fields) to the
  * snake_case format the Python ML service expects.
  *
  * Used by bulkPredict so that saved customers can be predicted without

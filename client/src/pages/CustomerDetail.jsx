@@ -112,7 +112,7 @@ const CustomerDetail = () => {
     if (!customer) return
     setRecalculating(true)
     try {
-      const targetId = customer._id || customer.id || customer.customerId || customer.customer_id
+      const targetId = customer.id || customer.customerId || customer.customer_id
       const res = await recalculatePrediction(targetId)
       toast.success('Prediction recalculated successfully')
       if (res) {
@@ -154,7 +154,7 @@ const CustomerDetail = () => {
         })
       }
 
-      // 2. Call the backend API (which also handles manual/MongoDB IDs safely now)
+      // 2. Call the backend API (which also handles manual/database IDs safely)
       await recordRetentionAction(predId, {
         status: actionStatus,
         notes:  actionNotes.trim(),

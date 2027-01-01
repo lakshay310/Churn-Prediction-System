@@ -69,11 +69,11 @@ customer-churn/
 │   └── package.json
 ├── server/                         # Node.js + Express Backend API (Port 5000)
 │   ├── config/
-│   │   ├── db.js                   # Mongoose MongoDB connection
+│   │   ├── db.js                   # PostgreSQL (Neon) connection pool & schema init
 │   │   └── seedAdmin.js            # Idempotent demo admin & 20 customers seeder
 │   ├── controllers/                # auth, customer, prediction, upload controllers
 │   ├── middleware/                 # JWT authMiddleware & errorHandler
-│   ├── models/                     # Mongoose schemas (Customer, Prediction, User)
+│   ├── models/                     # PostgreSQL data models (Customer, Prediction, User)
 │   ├── routes/                     # /api/auth, /api/customers, /api/predictions, /api/upload
 │   ├── utils/
 │   │   ├── callMLService.js        # Node.js → FastAPI Python ML bridge
@@ -98,8 +98,8 @@ customer-churn/
 │   ├── package.json                # Convenience npm scripts for ML service
 │   └── requirements.txt
 └── database/
-    ├── README.md                   # MongoDB & MongoDB Compass connection guide
-    └── schema.sql                  # Legacy PostgreSQL schema reference
+    ├── README.md                   # Neon PostgreSQL connection & schema guide
+    └── schema.sql                  # PostgreSQL DDL schema & triggers
 ```
 
 ---
@@ -136,13 +136,13 @@ A 5-fold Stratified Cross-Validation benchmark was conducted across candidate cl
 
 - **Node.js** `>= 18.0.0`
 - **Python** 3.x with `pandas`, `numpy`, `scikit-learn`, `joblib` installed, plus `ml/requirements.txt` (`fastapi`, `uvicorn[standard]`, `matplotlib`)
-- **MongoDB** running locally (`mongodb://localhost:27017/churn_prediction`) or via MongoDB Atlas
+- **PostgreSQL** via [Neon PostgreSQL](https://neon.tech) (serverless Postgres) or a local PostgreSQL 14+ instance
 
 Configure environment files from the provided examples before starting the backend and frontend:
 
 1. **Backend (`server/.env` from `server/.env.example`):**
    - `PORT=5000`
-   - `MONGODB_URI=mongodb://localhost:27017/churn_prediction`
+   - `DATABASE_URL=postgresql://user:password@ep-example-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require` *(or local `postgresql://postgres:postgres@localhost:5432/churn_prediction`)*
    - `JWT_SECRET=<your_secret>`
    - `ML_SERVICE_URL=http://localhost:8000`
    - `CLIENT_URL=http://localhost:3000`

@@ -1,74 +1,4 @@
-const mongoose = require('mongoose')
-
-// ── Schema ────────────────────────────────────────────────────
-const predictionSchema = new mongoose.Schema(
-  {
-    customerId: {
-      type:     mongoose.Schema.Types.ObjectId,
-      ref:      'Customer',
-      required: true,
-      index:    true,
-    },
-    churnProbability: {
-      type: Number,
-      min:  0,
-      max:  1,
-    },
-    prediction: {
-      type: String,
-      enum: ['Yes', 'No'],
-    },
-    riskLevel: {
-      type: String,
-      enum: ['HIGH', 'MEDIUM', 'LOW'],
-    },
-    modelVersion:     { type: String, default: 'v2' },
-    importantFactors: { type: [String], default: [] },
-    retentionRecommendation: {
-      recommendedService:       { type: String },
-      reasoning:                { type: String },
-      recommendedAction:        { type: String },
-      urgency:                  { type: String, enum: ['HIGH', 'MEDIUM', 'LOW'], default: 'MEDIUM' },
-      expectedImpact:           { type: String },
-      suggestedCustomerMessage: { type: String },
-      retentionStatus:          { type: String, enum: ['PENDING', 'OFFERED', 'ACCEPTED', 'DECLINED'], default: 'PENDING' },
-      retentionNotes:           { type: String, default: '' },
-      source:                   { type: String, default: 'rules_engine' },
-    },
-  },
-  {
-    timestamps: true,
-  }
-)
-
-const PredictionModel = mongoose.model('Prediction', predictionSchema)
-
-// ── Helper ────────────────────────────────────────────────────
-function formatPrediction(doc) {
-  if (!doc) return null
-  const obj = doc.toObject ? doc.toObject() : doc
-  return {
-    id:               obj._id,
-    customerId:       obj.customerId,
-    // Customer fields (populated via lookup)
-    businessId:       obj.customerInfo?.customerId || null,
-    name:             obj.customerInfo?.name       || null,
-    gender:           obj.customerInfo?.gender      || null,
-    tenure:           obj.customerInfo?.tenure      || null,
-    monthlyCharges:   obj.customerInfo?.monthlyCharges || null,
-    contract:         obj.customerInfo?.contract    || null,
-    paymentMethod:    obj.customerInfo?.paymentMethod || null,
-    internetService:  obj.customerInfo?.internetService || null,
-    // Prediction fields
-    churnProbability: obj.churnProbability,
-    prediction:       obj.prediction,
-    riskLevel:        obj.riskLevel,
-    modelVersion:     obj.modelVersion || 'v2',
-    importantFactors: obj.importantFactors || [],
-    retentionRecommendation: obj.retentionRecommendation || null,
-    createdAt:        obj.createdAt,
-  }
-}
+const { query } = require('../config/db')
 
 const COLOR_MAP_RISK  = { HIGH: '#ef4444', MEDIUM: '#f59e0b', LOW: '#10b981' }
 const COLOR_MAP_CHURN = { Yes: '#ef4444', No: '#10b981' }
@@ -76,130 +6,250 @@ const COLOR_MAP_CHURN = { Yes: '#ef4444', No: '#10b981' }
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// ── Model API ─────────────────────────────────────────────────
+function formatPrediction(row) {
+  if (!row) return null
+  return {
+    id:                      row.id,
+    customerId:              row.customer_id,
+    businessId:              row.business_id || null,
+    name:                    row.customer_name || null,
+    gender:                  row.gender || null,
+    tenure:                  row.tenure != null ? Number(row.tenure) : null,
+    monthlyCharges:          row.monthly_charges != null ? Number(row.monthly_charges) : null,
+    contract:                row.contract || null,
+    paymentMethod:           row.payment_method || null,
+    internetService:         row.internet_service || null,
+    churnProbability:        row.churn_probability != null ? Number(row.churn_probability) : 0,
+    prediction:              row.prediction,
+    riskLevel:               row.risk_level,
+    modelVersion:            row.model_version || 'v2',
+    importantFactors:        Array.isArray(row.important_factors) ? row.important_factors : [],
+    retentionRecommendation: row.retention_recommendation || null,
+    retentionStatus:         row.retention_recommendation?.retentionStatus || 'PENDING',
+    createdAt:               row.created_at,
+  }
+}
+
 const Prediction = {
   // ── Get all predictions (paginated), joined with customer info ─
   async findAll({ page = 1, limit = 50, risk = '' } = {}) {
-    const skip = (page - 1) * limit
+    const safeLimit = Math.max(1, parseInt(limit, 10) || 50)
+    const safePage = Math.max(1, parseInt(page, 10) || 1)
+    const offset = (safePage - 1) * safeLimit
 
-    const matchFilter = {}
+    const conditions = []
+    const params = []
+
     if (risk && ['LOW', 'MEDIUM', 'HIGH'].includes(risk.toUpperCase())) {
-      matchFilter.riskLevel = risk.toUpperCase()
+      params.push(risk.toUpperCase())
+      conditions.push(`p.risk_level = $${params.length}`)
     }
 
-    const [countResult, docs] = await Promise.all([
-      PredictionModel.countDocuments(matchFilter),
-      PredictionModel.aggregate([
-        { $match: matchFilter },
-        { $sort:  { createdAt: -1 } },
-        { $skip:  skip },
-        { $limit: limit },
-        {
-          $lookup: {
-            from:         'customers',
-            localField:   'customerId',
-            foreignField: '_id',
-            as:           'customerInfo',
-          },
-        },
-        { $addFields: { customerInfo: { $arrayElemAt: ['$customerInfo', 0] } } },
-      ]),
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+    const countSql = `SELECT COUNT(*)::int AS total FROM predictions p ${whereClause}`
+    const dataSql = `
+      SELECT
+        p.*,
+        c.customer_id AS business_id,
+        c.name        AS customer_name,
+        c.gender,
+        c.tenure,
+        c.monthly_charges,
+        c.contract,
+        c.payment_method,
+        c.internet_service
+      FROM predictions p
+      LEFT JOIN customers c ON c.id = p.customer_id
+      ${whereClause}
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `
+
+    const [countRes, dataRes] = await Promise.all([
+      query(countSql, params),
+      query(dataSql, [...params, safeLimit, offset]),
     ])
 
     return {
-      predictions: docs.map(formatPrediction),
-      total:       countResult,
+      predictions: dataRes.rows.map(formatPrediction),
+      total: countRes.rows[0]?.total ?? 0,
     }
   },
 
   // ── Predictions for a single customer ─────────────────────────
   async findByCustomerId(customerId) {
-    const docs = await PredictionModel.aggregate([
-      { $match: { customerId: new mongoose.Types.ObjectId(customerId) } },
-      { $sort:  { createdAt: -1 } },
-      {
-        $lookup: {
-          from:         'customers',
-          localField:   'customerId',
-          foreignField: '_id',
-          as:           'customerInfo',
-        },
-      },
-      { $addFields: { customerInfo: { $arrayElemAt: ['$customerInfo', 0] } } },
-    ])
-    return docs.map(formatPrediction)
+    if (customerId === undefined || customerId === null || customerId === '') return []
+    const idStr = String(customerId).trim()
+    const isNumeric = /^\d+$/.test(idStr)
+
+    if (isNumeric) {
+      const { rows } = await query(
+        `SELECT
+           p.*,
+           c.customer_id AS business_id,
+           c.name        AS customer_name,
+           c.gender,
+           c.tenure,
+           c.monthly_charges,
+           c.contract,
+           c.payment_method,
+           c.internet_service
+         FROM predictions p
+         LEFT JOIN customers c ON c.id = p.customer_id
+         WHERE p.customer_id = $1
+         ORDER BY p.created_at DESC, p.id DESC`,
+        [parseInt(idStr, 10)]
+      )
+      if (rows.length > 0) return rows.map(formatPrediction)
+    }
+
+    const { rows } = await query(
+      `SELECT
+         p.*,
+         c.customer_id AS business_id,
+         c.name        AS customer_name,
+         c.gender,
+         c.tenure,
+         c.monthly_charges,
+         c.contract,
+         c.payment_method,
+         c.internet_service
+       FROM predictions p
+       INNER JOIN customers c ON c.id = p.customer_id
+       WHERE c.customer_id = $1
+       ORDER BY p.created_at DESC, p.id DESC`,
+      [idStr]
+    )
+    return rows.map(formatPrediction)
   },
 
   // ── Store a single prediction ──────────────────────────────────
   async create({ customerId, churnProbability, prediction, riskLevel, modelVersion, importantFactors, retentionRecommendation }) {
-    const doc = await PredictionModel.create({
-      customerId,
-      churnProbability,
-      prediction,
-      riskLevel,
-      modelVersion: modelVersion || 'v2',
-      importantFactors: importantFactors || [],
-      retentionRecommendation: retentionRecommendation || null,
-    })
+    const { rows } = await query(
+      `INSERT INTO predictions (
+         customer_id,
+         churn_probability,
+         prediction,
+         risk_level,
+         model_version,
+         important_factors,
+         retention_recommendation
+       )
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
+       RETURNING *`,
+      [
+        Number(customerId),
+        Number(churnProbability),
+        prediction,
+        riskLevel,
+        modelVersion || 'v2',
+        JSON.stringify(Array.isArray(importantFactors) ? importantFactors : []),
+        retentionRecommendation ? JSON.stringify(retentionRecommendation) : null,
+      ]
+    )
+    const row = rows[0]
     return {
-      id:                      doc._id,
-      customerId:              doc.customerId,
-      churnProbability:        doc.churnProbability,
-      prediction:              doc.prediction,
-      riskLevel:               doc.riskLevel,
-      modelVersion:            doc.modelVersion,
-      importantFactors:        doc.importantFactors,
-      retentionRecommendation: doc.retentionRecommendation,
-      createdAt:               doc.createdAt,
+      id:                      row.id,
+      customerId:              row.customer_id,
+      churnProbability:        Number(row.churn_probability),
+      prediction:              row.prediction,
+      riskLevel:               row.risk_level,
+      modelVersion:            row.model_version,
+      importantFactors:        row.important_factors || [],
+      retentionRecommendation: row.retention_recommendation || null,
+      createdAt:               row.created_at,
     }
   },
 
   // ── Update retention action status ─────────────────────────────
   async updateRetentionAction(predictionId, { status, notes }) {
-    const update = {
-      'retentionRecommendation.retentionStatus': status,
-    }
+    const patch = { retentionStatus: status }
     if (notes !== undefined) {
-      update['retentionRecommendation.retentionNotes'] = notes
+      patch.retentionNotes = notes
     }
+    const patchJson = JSON.stringify(patch)
+    const idStr = String(predictionId ?? '').trim()
+    const isNumeric = /^\d+$/.test(idStr)
 
-    // 1. If it's a valid 24-character hexadecimal ObjectId, update directly by _id
-    if (mongoose.Types.ObjectId.isValid(predictionId) && /^[a-fA-F0-9]{24}$/.test(predictionId)) {
-      const updated = await PredictionModel.findByIdAndUpdate(
-        predictionId,
-        { $set: update },
-        { new: true }
+    // 1. Try updating directly by numeric prediction id
+    if (isNumeric) {
+      const { rows } = await query(
+        `UPDATE predictions
+         SET retention_recommendation = COALESCE(retention_recommendation, '{}'::jsonb) || $1::jsonb
+         WHERE id = $2
+         RETURNING *`,
+        [patchJson, parseInt(idStr, 10)]
       )
-      if (updated) return formatPrediction(updated)
-    }
-
-    // 2. If it's a customerId string or alternate ID, check if customer exists in DB
-    try {
-      const CustomerModel = mongoose.model('Customer')
-      const customer = await CustomerModel.findOne({
-        $or: [
-          { customerId: predictionId },
-          { _id: mongoose.Types.ObjectId.isValid(predictionId) && /^[a-fA-F0-9]{24}$/.test(predictionId) ? predictionId : null },
-        ].filter(Boolean),
-      })
-
-      if (customer) {
-        const latest = await PredictionModel.findOneAndUpdate(
-          { customerId: customer._id },
-          { $set: update },
-          { new: true, sort: { createdAt: -1 } }
+      if (rows[0]) {
+        const enriched = await query(
+          `SELECT
+             p.*,
+             c.customer_id AS business_id,
+             c.name        AS customer_name,
+             c.gender,
+             c.tenure,
+             c.monthly_charges,
+             c.contract,
+             c.payment_method,
+             c.internet_service
+           FROM predictions p
+           LEFT JOIN customers c ON c.id = p.customer_id
+           WHERE p.id = $1`,
+          [rows[0].id]
         )
-        if (latest) return formatPrediction(latest)
+        return formatPrediction(enriched.rows[0])
       }
-    } catch (_) {
-      // Continue to manual check
     }
 
-    // 3. For manual interactive predictions (e.g. "manual-1794545764375") or mock records:
-    // Return a virtual formatted prediction object so client action succeeds gracefully!
-    if (typeof predictionId === 'string' && (predictionId.startsWith('manual-') || predictionId.startsWith('CUST-') || predictionId.startsWith('mock-'))) {
+    // 2. Fallback: find customer by numeric id or business customer_id and update their latest prediction
+    const customerQuery = isNumeric
+      ? await query(`SELECT id FROM customers WHERE id = $1 OR customer_id = $2 LIMIT 1`, [parseInt(idStr, 10), idStr])
+      : await query(`SELECT id FROM customers WHERE customer_id = $1 LIMIT 1`, [idStr])
+
+    if (customerQuery.rows[0]) {
+      const custId = customerQuery.rows[0].id
+      const { rows } = await query(
+        `UPDATE predictions
+         SET retention_recommendation = COALESCE(retention_recommendation, '{}'::jsonb) || $1::jsonb
+         WHERE id = (
+           SELECT id FROM predictions
+           WHERE customer_id = $2
+           ORDER BY created_at DESC, id DESC
+           LIMIT 1
+         )
+         RETURNING *`,
+        [patchJson, custId]
+      )
+      if (rows[0]) {
+        const enriched = await query(
+          `SELECT
+             p.*,
+             c.customer_id AS business_id,
+             c.name        AS customer_name,
+             c.gender,
+             c.tenure,
+             c.monthly_charges,
+             c.contract,
+             c.payment_method,
+             c.internet_service
+           FROM predictions p
+           LEFT JOIN customers c ON c.id = p.customer_id
+           WHERE p.id = $1`,
+          [rows[0].id]
+        )
+        return formatPrediction(enriched.rows[0])
+      }
+    }
+
+    // 3. Virtual fallback for client-side manual / mock entries
+    if (
+      idStr.startsWith('manual-') ||
+      idStr.startsWith('CUST-') ||
+      idStr.startsWith('mock-')
+    ) {
       return {
-        id: predictionId,
+        id: idStr,
         retentionStatus: status,
         retentionRecommendation: {
           retentionStatus: status,
@@ -211,236 +261,245 @@ const Prediction = {
     return null
   },
 
-  // ── Dashboard aggregated stats ─────────────────────────────────
-  // Uses the latest prediction per customer (same logic as old SQL DISTINCT ON)
+  // ── Dashboard aggregated stats (latest prediction per customer) ─
   async getStats() {
-    // Step 1: for each customer, get their latest prediction
-    const latestPerCustomer = await PredictionModel.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id:             '$customerId',
-          prediction:      { $first: '$prediction' },
-          riskLevel:       { $first: '$riskLevel' },
-          churnProbability:{ $first: '$churnProbability' },
-          retentionRec:    { $first: '$retentionRecommendation' },
-        },
-      },
+    const [custCountRes, latestStatsRes] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM customers`),
+      query(`
+        WITH latest_preds AS (
+          SELECT DISTINCT ON (p.customer_id)
+            p.customer_id,
+            p.prediction,
+            p.risk_level,
+            p.churn_probability,
+            p.retention_recommendation
+          FROM predictions p
+          ORDER BY p.customer_id, p.created_at DESC, p.id DESC
+        )
+        SELECT
+          COUNT(*)::int AS total_predicted,
+          COUNT(*) FILTER (WHERE lp.prediction = 'Yes')::int AS total_churned,
+          COUNT(*) FILTER (WHERE lp.risk_level = 'HIGH')::int AS high_risk,
+          COUNT(*) FILTER (WHERE lp.risk_level = 'MEDIUM')::int AS medium_risk,
+          COUNT(*) FILTER (WHERE lp.risk_level = 'LOW')::int AS low_risk,
+          COUNT(*) FILTER (WHERE lp.retention_recommendation->>'retentionStatus' = 'ACCEPTED')::int AS customers_retained,
+          COALESCE(AVG(lp.churn_probability), 0)::float AS avg_churn_probability,
+          COALESCE(SUM(c.monthly_charges) FILTER (WHERE lp.risk_level = 'HIGH'), 0)::float AS revenue_at_risk
+        FROM latest_preds lp
+        LEFT JOIN customers c ON c.id = lp.customer_id
+      `),
     ])
 
-    const totalCustomers   = await mongoose.model('Customer').countDocuments()
-    const totalPredicted   = latestPerCustomer.length
-    const totalChurned     = latestPerCustomer.filter(p => p.prediction === 'Yes').length
-    const highRisk         = latestPerCustomer.filter(p => p.riskLevel  === 'HIGH').length
-    const mediumRisk       = latestPerCustomer.filter(p => p.riskLevel  === 'MEDIUM').length
-    const lowRisk          = latestPerCustomer.filter(p => p.riskLevel  === 'LOW').length
-    const customersRetained= latestPerCustomer.filter(p => p.retentionRec?.retentionStatus === 'ACCEPTED').length
-    const avgChurnProb     = totalPredicted > 0
-      ? latestPerCustomer.reduce((a, p) => a + (p.churnProbability || 0), 0) / totalPredicted
-      : 0
-
-    // Revenue at risk = sum of monthlyCharges for HIGH risk customers
-    const highRiskCustIds  = latestPerCustomer
-      .filter(p => p.riskLevel === 'HIGH')
-      .map(p => p._id)
-
-    const revenueResult = await mongoose.model('Customer').aggregate([
-      { $match: { _id: { $in: highRiskCustIds } } },
-      { $group: { _id: null, total: { $sum: '$monthlyCharges' } } },
-    ])
-    const revenueAtRisk = revenueResult[0]?.total || 0
+    const totalCustomers = custCountRes.rows[0]?.total ?? 0
+    const s = latestStatsRes.rows[0] || {}
+    const totalChurned = s.total_churned ?? 0
 
     return {
       totalCustomers,
       totalChurned,
       churnRate:           totalCustomers > 0 ? totalChurned / totalCustomers : 0,
       overallChurnRate:    totalCustomers > 0 ? totalChurned / totalCustomers : 0,
-      highRisk,
-      mediumRisk,
-      lowRisk,
-      customersRetained,
-      avgChurnProbability: avgChurnProb,
-      revenueAtRisk,
+      highRisk:            s.high_risk ?? 0,
+      mediumRisk:          s.medium_risk ?? 0,
+      lowRisk:             s.low_risk ?? 0,
+      customersRetained:   s.customers_retained ?? 0,
+      avgChurnProbability: s.avg_churn_probability ?? 0,
+      revenueAtRisk:       s.revenue_at_risk ?? 0,
     }
   },
 
   // ── Churn trend: last 6 months ─────────────────────────────────
   async getChurnTrend() {
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+    const { rows } = await query(`
+      WITH monthly_latest AS (
+        SELECT DISTINCT ON (customer_id, DATE_TRUNC('month', created_at))
+          customer_id,
+          DATE_TRUNC('month', created_at) AS month_start,
+          prediction
+        FROM predictions
+        WHERE created_at >= (DATE_TRUNC('month', NOW()) - INTERVAL '5 months')
+        ORDER BY customer_id, DATE_TRUNC('month', created_at), created_at DESC, id DESC
+      )
+      SELECT
+        EXTRACT(YEAR FROM month_start)::int  AS yr,
+        EXTRACT(MONTH FROM month_start)::int AS mo,
+        COUNT(*)::int AS customers,
+        COUNT(*) FILTER (WHERE prediction = 'Yes')::int AS churned
+      FROM monthly_latest
+      GROUP BY month_start
+      ORDER BY yr ASC, mo ASC
+    `)
 
-    const result = await PredictionModel.aggregate([
-      { $match: { createdAt: { $gte: sixMonthsAgo } } },
-      // Latest prediction per customer per month
-      {
-        $group: {
-          _id: {
-            customerId: '$customerId',
-            year:       { $year: '$createdAt' },
-            month:      { $month: '$createdAt' },
-          },
-          prediction: { $first: '$prediction' },
-          createdAt:  { $first: '$createdAt' },
-        },
-      },
-      // Now group by month
-      {
-        $group: {
-          _id:      { year: '$_id.year', month: '$_id.month' },
-          customers:{ $sum: 1 },
-          churned:  { $sum: { $cond: [{ $eq: ['$prediction', 'Yes'] }, 1, 0] } },
-        },
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } },
-    ])
+    return rows.map((r) => {
+      const churnRate = r.customers > 0 ? parseFloat(((r.churned / r.customers) * 100).toFixed(1)) : 0
+      return {
+        month:     MONTH_NAMES[r.mo - 1],
+        customers: r.customers,
+        churned:   r.churned,
+        churnRate,
+        rate:      churnRate,
+      }
+    })
+  },
 
-    return result.map(r => ({
-      month:     MONTH_NAMES[r._id.month - 1],
+  // ── Contract distribution ──────────────────────────────────────
+  async getContractDistribution() {
+    const { rows } = await query(`
+      WITH latest_preds AS (
+        SELECT DISTINCT ON (customer_id)
+          customer_id,
+          prediction
+        FROM predictions
+        ORDER BY customer_id, created_at DESC, id DESC
+      )
+      SELECT
+        c.contract AS name,
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE lp.prediction = 'Yes')::int AS churned
+      FROM customers c
+      LEFT JOIN latest_preds lp ON lp.customer_id = c.id
+      WHERE c.contract IS NOT NULL
+      GROUP BY c.contract
+      ORDER BY total DESC
+    `)
+
+    return rows.map((r) => ({
+      contract:  r.name,
+      name:      r.name,
+      total:     r.total,
+      value:     r.total,
+      churned:   r.churned,
+      churnRate: r.total > 0 ? parseFloat(((r.churned / r.total) * 100).toFixed(1)) : 0,
+    }))
+  },
+
+  // ── Tenure distribution buckets ────────────────────────────────
+  async getTenureDistribution() {
+    const { rows } = await query(`
+      WITH latest_preds AS (
+        SELECT DISTINCT ON (customer_id)
+          customer_id,
+          prediction
+        FROM predictions
+        ORDER BY customer_id, created_at DESC, id DESC
+      ),
+      bucketed AS (
+        SELECT
+          CASE
+            WHEN COALESCE(c.tenure, 0) <= 12 THEN '0-12m'
+            WHEN c.tenure <= 24 THEN '13-24m'
+            WHEN c.tenure <= 36 THEN '25-36m'
+            WHEN c.tenure <= 48 THEN '37-48m'
+            WHEN c.tenure <= 60 THEN '49-60m'
+            ELSE '60m+'
+          END AS range,
+          CASE
+            WHEN COALESCE(c.tenure, 0) <= 12 THEN 1
+            WHEN c.tenure <= 24 THEN 2
+            WHEN c.tenure <= 36 THEN 3
+            WHEN c.tenure <= 48 THEN 4
+            WHEN c.tenure <= 60 THEN 5
+            ELSE 6
+          END AS sort_order,
+          lp.prediction
+        FROM customers c
+        LEFT JOIN latest_preds lp ON lp.customer_id = c.id
+      )
+      SELECT
+        range,
+        COUNT(*)::int AS customers,
+        COUNT(*) FILTER (WHERE prediction = 'Yes')::int AS churned
+      FROM bucketed
+      GROUP BY range, sort_order
+      ORDER BY sort_order ASC
+    `)
+
+    return rows.map((r) => ({
+      range:     r.range,
       customers: r.customers,
       churned:   r.churned,
       churnRate: r.customers > 0 ? parseFloat(((r.churned / r.customers) * 100).toFixed(1)) : 0,
     }))
   },
 
-  // ── Contract distribution ──────────────────────────────────────
-  async getContractDistribution() {
-    // Latest prediction per customer
-    const latestPerCustomer = await PredictionModel.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id:        '$customerId',
-          prediction: { $first: '$prediction' },
-        },
-      },
-    ])
-
-    const predMap = new Map(
-      latestPerCustomer.map(p => [String(p._id), p.prediction])
-    )
-
-    // Get all customer contracts
-    const customers = await mongoose.model('Customer').find(
-      { contract: { $ne: null } },
-      { _id: 1, contract: 1 }
-    ).lean()
-
-    // Group by contract
-    const groups = {}
-    for (const c of customers) {
-      const key = c.contract
-      if (!groups[key]) groups[key] = { name: key, value: 0, churned: 0 }
-      groups[key].value++
-      if (predMap.get(String(c._id)) === 'Yes') groups[key].churned++
-    }
-
-    return Object.values(groups).sort((a, b) => b.value - a.value)
-  },
-
-  // ── Tenure distribution buckets ────────────────────────────────
-  async getTenureDistribution() {
-    const result = await mongoose.model('Customer').aggregate([
-      {
-        $bucket: {
-          groupBy: '$tenure',
-          boundaries: [0, 13, 25, 37, 49, 61],
-          default: '60m+',
-          output: { customers: { $sum: 1 } },
-        },
-      },
-    ])
-
-    const LABELS = { 0: '0-12m', 13: '13-24m', 25: '25-36m', 37: '37-48m', 49: '49-60m' }
-    return result.map(r => ({
-      range:     LABELS[r._id] || String(r._id),
-      customers: r.customers,
-    }))
-  },
-
   // ── Risk distribution ──────────────────────────────────────────
   async getRiskDistribution() {
-    const result = await PredictionModel.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id:       '$customerId',
-          riskLevel: { $first: '$riskLevel' },
-        },
-      },
-      {
-        $group: {
-          _id:   '$riskLevel',
-          value: { $sum: 1 },
-        },
-      },
-    ])
+    const { rows } = await query(`
+      WITH latest_preds AS (
+        SELECT DISTINCT ON (customer_id)
+          customer_id,
+          risk_level
+        FROM predictions
+        ORDER BY customer_id, created_at DESC, id DESC
+      )
+      SELECT
+        risk_level AS name,
+        COUNT(*)::int AS value
+      FROM latest_preds
+      WHERE risk_level IS NOT NULL
+      GROUP BY risk_level
+    `)
 
-    return result
-      .filter(r => r._id)
-      .map(r => ({
-        name:  r._id,
-        value: r.value,
-        fill:  COLOR_MAP_RISK[r._id] || '#6366f1',
-      }))
+    return rows.map((r) => ({
+      name:  r.name,
+      value: r.value,
+      fill:  COLOR_MAP_RISK[r.name] || '#6366f1',
+    }))
   },
 
   // ── Churn distribution (Yes / No) ─────────────────────────────
   async getChurnDistribution() {
-    const result = await PredictionModel.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id:        '$customerId',
-          prediction: { $first: '$prediction' },
-        },
-      },
-      {
-        $group: {
-          _id:   '$prediction',
-          value: { $sum: 1 },
-        },
-      },
-    ])
+    const { rows } = await query(`
+      WITH latest_preds AS (
+        SELECT DISTINCT ON (customer_id)
+          customer_id,
+          prediction
+        FROM predictions
+        ORDER BY customer_id, created_at DESC, id DESC
+      )
+      SELECT
+        prediction,
+        COUNT(*)::int AS value
+      FROM latest_preds
+      WHERE prediction IS NOT NULL
+      GROUP BY prediction
+    `)
 
-    return result
-      .filter(r => r._id)
-      .map(r => ({
-        name:  r._id === 'Yes' ? 'Likely to Churn' : 'Likely to Stay',
-        value: r.value,
-        color: COLOR_MAP_CHURN[r._id] || '#6366f1',
-      }))
+    return rows.map((r) => ({
+      name:  r.prediction === 'Yes' ? 'Likely to Churn' : 'Likely to Stay',
+      value: r.value,
+      color: COLOR_MAP_CHURN[r.prediction] || '#6366f1',
+    }))
   },
 
   // ── Payment-method wise churn (used by report) ─────────────────
   async getPaymentMethodWiseChurn() {
-    const latestPerCustomer = await PredictionModel.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id:        '$customerId',
-          prediction: { $first: '$prediction' },
-        },
-      },
-    ])
+    const { rows } = await query(`
+      WITH latest_preds AS (
+        SELECT DISTINCT ON (customer_id)
+          customer_id,
+          prediction
+        FROM predictions
+        ORDER BY customer_id, created_at DESC, id DESC
+      )
+      SELECT
+        c.payment_method AS name,
+        COUNT(*)::int AS value,
+        COUNT(*) FILTER (WHERE lp.prediction = 'Yes')::int AS churned
+      FROM customers c
+      LEFT JOIN latest_preds lp ON lp.customer_id = c.id
+      WHERE c.payment_method IS NOT NULL
+      GROUP BY c.payment_method
+      ORDER BY value DESC
+    `)
 
-    const predMap = new Map(
-      latestPerCustomer.map(p => [String(p._id), p.prediction])
-    )
-
-    const customers = await mongoose.model('Customer').find(
-      { paymentMethod: { $ne: null } },
-      { _id: 1, paymentMethod: 1 }
-    ).lean()
-
-    const groups = {}
-    for (const c of customers) {
-      const key = c.paymentMethod
-      if (!groups[key]) groups[key] = { name: key, value: 0, churned: 0 }
-      groups[key].value++
-      if (predMap.get(String(c._id)) === 'Yes') groups[key].churned++
-    }
-
-    return Object.values(groups).sort((a, b) => b.value - a.value)
+    return rows.map((r) => ({
+      name:      r.name,
+      value:     r.value,
+      total:     r.value,
+      churned:   r.churned,
+      churnRate: r.value > 0 ? parseFloat(((r.churned / r.value) * 100).toFixed(1)) : 0,
+    }))
   },
 }
 

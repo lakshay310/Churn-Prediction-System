@@ -85,10 +85,10 @@ const login = async (req, res, next) => {
       })
     }
 
-    const token = signToken(userRow._id)
+    const token = signToken(userRow.id)
 
     const user = {
-      id:        userRow._id,
+      id:        userRow.id,
       name:      userRow.name,
       email:     userRow.email,
       role:      userRow.role,
