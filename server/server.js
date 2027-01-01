@@ -69,7 +69,7 @@ app.use(
         origin: true,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Token'],
       })
     } else {
       callback(new Error(`CORS: Origin "${origin}" is not allowed.`))

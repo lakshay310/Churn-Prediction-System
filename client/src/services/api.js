@@ -36,8 +36,9 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('churn_auth_token')
-    if (token) {
+    if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`
+      config.headers['X-Auth-Token'] = token
     }
     return config
   },
