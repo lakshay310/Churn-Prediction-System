@@ -1,16 +1,9 @@
 -- ============================================================
 -- Customer Churn Prediction Database Schema
--- PostgreSQL
--- Run: psql -U postgres -d churn_prediction -f database/schema.sql
+-- PostgreSQL (Neon PostgreSQL compatible)
+-- Run manually if desired: psql "$DATABASE_URL" -f database/schema.sql
+-- (Also auto-initialized idempotently by server/config/db.js on startup)
 -- ============================================================
-
--- Create the database if running standalone (comment out if already created)
--- CREATE DATABASE churn_prediction;
-
--- ────────────────────────────────────────────────────────────
--- Extensions
--- ────────────────────────────────────────────────────────────
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- ────────────────────────────────────────────────────────────
 -- USERS
@@ -26,7 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users (LOWER(email));
 
 -- ────────────────────────────────────────────────────────────
 -- CUSTOMERS
@@ -36,13 +29,13 @@ CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 -- ────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS customers (
   id                  SERIAL PRIMARY KEY,
-  customer_id         VARCHAR(50)   NOT NULL UNIQUE,  -- business key e.g. "CUST001"
+  customer_id         VARCHAR(50)   NOT NULL UNIQUE,  -- business key e.g. "CUST-0001"
   name                VARCHAR(150),
-  gender              VARCHAR(10),                    -- Male / Female / Other
+  gender              VARCHAR(20),                    -- Male / Female / Other
   age                 INT,
   senior_citizen      BOOLEAN       DEFAULT FALSE,
-  partner             VARCHAR(5),                     -- Yes / No
-  dependents          VARCHAR(5),                     -- Yes / No
+  partner             VARCHAR(10),                    -- Yes / No
+  dependents          VARCHAR(10),                    -- Yes / No
 
   -- Tenure & billing
   tenure              INT           DEFAULT 0,        -- months
@@ -50,8 +43,8 @@ CREATE TABLE IF NOT EXISTS customers (
   total_charges       DECIMAL(10,2) DEFAULT 0.00,
 
   -- Phone services
-  phone_service       VARCHAR(5),                     -- Yes / No
-  multiple_lines      VARCHAR(20),                    -- Yes / No / No phone service
+  phone_service       VARCHAR(10),                    -- Yes / No
+  multiple_lines      VARCHAR(30),                    -- Yes / No / No phone service
 
   -- Internet services
   internet_service    VARCHAR(30),                    -- DSL / Fiber optic / No
@@ -64,7 +57,7 @@ CREATE TABLE IF NOT EXISTS customers (
 
   -- Contract & payment
   contract            VARCHAR(30),                    -- Month-to-month / One year / Two year
-  paperless_billing   VARCHAR(5),                     -- Yes / No
+  paperless_billing   VARCHAR(10),                    -- Yes / No
   payment_method      VARCHAR(50),                    -- Electronic check / Mailed check / etc.
 
   -- Metadata
@@ -72,10 +65,10 @@ CREATE TABLE IF NOT EXISTS customers (
   updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_customers_customer_id  ON customers(customer_id);
-CREATE INDEX IF NOT EXISTS idx_customers_contract     ON customers(contract);
-CREATE INDEX IF NOT EXISTS idx_customers_tenure       ON customers(tenure);
-CREATE INDEX IF NOT EXISTS idx_customers_name         ON customers(name);
+CREATE INDEX IF NOT EXISTS idx_customers_customer_id ON customers(customer_id);
+CREATE INDEX IF NOT EXISTS idx_customers_contract    ON customers(contract);
+CREATE INDEX IF NOT EXISTS idx_customers_tenure      ON customers(tenure);
+CREATE INDEX IF NOT EXISTS idx_customers_name        ON customers(name);
 
 -- ────────────────────────────────────────────────────────────
 -- PREDICTIONS
@@ -83,23 +76,24 @@ CREATE INDEX IF NOT EXISTS idx_customers_name         ON customers(name);
 -- model versions or re-predictions over time).
 -- ────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS predictions (
-  id                  SERIAL PRIMARY KEY,
-  customer_id         INT           NOT NULL
-                      REFERENCES customers(id) ON DELETE CASCADE,
-  churn_probability   DECIMAL(5,4)  NOT NULL,         -- 0.0000 – 1.0000
-  prediction          VARCHAR(5)    NOT NULL
-                      CHECK (prediction IN ('Yes', 'No')),
-  risk_level          VARCHAR(10)   NOT NULL
-                      CHECK (risk_level IN ('LOW', 'MEDIUM', 'HIGH')),
-  model_version       VARCHAR(20)   DEFAULT 'v1',
-  important_factors   JSONB,                          -- array of strings from ML service
-  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+  id                       SERIAL PRIMARY KEY,
+  customer_id              INT           NOT NULL
+                           REFERENCES customers(id) ON DELETE CASCADE,
+  churn_probability        DECIMAL(5,4)  NOT NULL,         -- 0.0000 – 1.0000
+  prediction               VARCHAR(5)    NOT NULL
+                           CHECK (prediction IN ('Yes', 'No')),
+  risk_level               VARCHAR(10)   NOT NULL
+                           CHECK (risk_level IN ('LOW', 'MEDIUM', 'HIGH')),
+  model_version            VARCHAR(20)   DEFAULT 'v2',
+  important_factors        JSONB         NOT NULL DEFAULT '[]'::jsonb,
+  retention_recommendation JSONB,
+  created_at               TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_predictions_customer_id    ON predictions(customer_id);
-CREATE INDEX IF NOT EXISTS idx_predictions_risk_level     ON predictions(risk_level);
-CREATE INDEX IF NOT EXISTS idx_predictions_prediction     ON predictions(prediction);
-CREATE INDEX IF NOT EXISTS idx_predictions_created_at     ON predictions(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_predictions_customer_id  ON predictions(customer_id);
+CREATE INDEX IF NOT EXISTS idx_predictions_risk_level   ON predictions(risk_level);
+CREATE INDEX IF NOT EXISTS idx_predictions_prediction   ON predictions(prediction);
+CREATE INDEX IF NOT EXISTS idx_predictions_created_at   ON predictions(created_at DESC);
 
 -- ────────────────────────────────────────────────────────────
 -- Auto-update updated_at via trigger function

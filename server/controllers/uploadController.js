@@ -8,7 +8,7 @@ const { callMLService, customerToMLPayload } = require('../utils/callMLService')
 // Expected required headers in any CSV column mapping
 const REQUIRED_HEADERS = ['customer_id', 'customerid']
 
-// Field mapping: CSV header (normalized) → Mongoose schema field (camelCase)
+// Field mapping: CSV header (normalized) → Customer schema field (camelCase)
 const HEADER_MAP = {
   customerid:       'customerId',
   customer_id:      'customerId',
@@ -87,6 +87,7 @@ const uploadCSV = async (req, res, next) => {
     let inserted = 0
     let skipped  = 0
     const errors = []
+    const upsertedCustomers = []
 
     for (let i = 0; i < rows.length; i++) {
       const rawRow = rows[i]
@@ -101,7 +102,8 @@ const uploadCSV = async (req, res, next) => {
           continue
         }
 
-        const { isNew } = await Customer.upsertByCustomerId(data)
+        const { customer, isNew } = await Customer.upsertByCustomerId(data)
+        upsertedCustomers.push(customer)
         if (isNew) inserted++
         else skipped++  // updated existing
       } catch (rowErr) {
@@ -119,13 +121,12 @@ const uploadCSV = async (req, res, next) => {
       errors:   errors.slice(0, 20),
     }
 
-    // ── Auto-run ML predictions for all newly inserted customers ──
+    // ── Auto-run ML predictions for uploaded customers ──
     // waitUntil keeps the Vercel Function alive after responding so background scoring finishes.
-    if (inserted > 0) {
+    if (upsertedCustomers.length > 0) {
       const scoreUploadedCustomers = async () => {
         try {
-          const { customers } = await Customer.findAll({ limit: 10000 })
-          for (const customer of customers) {
+          for (const customer of upsertedCustomers) {
             try {
               const mlPayload = customerToMLPayload(customer)
               const mlResult  = await callMLService(mlPayload)
@@ -177,7 +178,7 @@ function parseCSVBuffer(buffer) {
 /**
  * Normalise a raw CSV row:
  * - Maps headers using HEADER_MAP
- * - Coerces types to match Mongoose schema (camelCase, numbers, booleans)
+ * - Coerces types to match PostgreSQL schema (camelCase, numbers, booleans)
  */
 function normalizeRow(raw) {
   const out = {}

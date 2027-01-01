@@ -4,9 +4,8 @@ const express    = require('express')
 const helmet     = require('helmet')
 const cors       = require('cors')
 const rateLimit  = require('express-rate-limit')
-const mongoose   = require('mongoose')
 
-const connectDB  = require('./config/db')
+const { connectDB, getDbStatus } = require('./config/db')
 
 // ── Route modules ─────────────────────────────────────────────
 const authRoutes       = require('./routes/authRoutes')
@@ -14,7 +13,6 @@ const customerRoutes   = require('./routes/customerRoutes')
 const uploadRoutes     = require('./routes/uploadRoutes')
 const predictionRoutes = require('./routes/predictionRoutes')
 
-// ── seedAdmin must come AFTER routes so all Mongoose schemas are registered ──
 const seedAdmin  = require('./config/seedAdmin')
 
 // ── Prediction / dashboard / report controllers ───────────────
@@ -119,7 +117,8 @@ app.get('/api/health', (req, res) => {
     message: 'Churn Prediction API is running',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
-    dbState: mongoose.connection.readyState,
+    database: 'postgresql',
+    dbConnected: getDbStatus(),
     mlServiceConfigured: Boolean(process.env.ML_SERVICE_URL),
   })
 })
@@ -132,7 +131,7 @@ app.use('/api', async (req, res, next) => {
   } catch (err) {
     res.status(503).json({
       success: false,
-      message: 'Database connection unavailable. Verify MONGODB_URI configuration.',
+      message: 'Database connection unavailable. Verify DATABASE_URL configuration.',
     })
   }
 })
@@ -172,20 +171,21 @@ app.use(errorHandler)
 // Start local HTTP server only when executed directly
 // ────────────────────────────────────────────────────────────
 if (require.main === module) {
-  ensureDatabaseReady()
-    .then(() => {
-      app.listen(PORT, () => {
-        console.log('')
-        console.log('  🚀  Churn Prediction API')
-        console.log(`  📡  Listening on http://localhost:${PORT}`)
-        console.log(`  🌿  Environment: ${process.env.NODE_ENV || 'development'}`)
-        console.log(`  🔗  Health: http://localhost:${PORT}/api/health`)
-        console.log('')
-      })
-    })
-    .catch(() => {
-      process.exit(1)
-    })
+  app.listen(PORT, () => {
+    console.log('')
+    console.log('  🚀  Churn Prediction API')
+    console.log(`  📡  Listening on http://localhost:${PORT}`)
+    console.log(`  🌿  Environment: ${process.env.NODE_ENV || 'development'}`)
+    console.log(`  🔗  Health: http://localhost:${PORT}/api/health`)
+    console.log('')
+  })
+
+  ensureDatabaseReady().catch((err) => {
+    console.error(
+      `  ⚠️   PostgreSQL initialization failed (${err.code || err.message || 'unknown error'}). ` +
+      'The API is available; database-backed routes will return 503 until the database is reachable.'
+    )
+  })
 }
 
 module.exports = app  // for Vercel Functions & testing

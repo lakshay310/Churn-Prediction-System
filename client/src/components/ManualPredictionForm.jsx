@@ -235,7 +235,7 @@ const ManualPredictionForm = ({ onClose, onPredictionSaved }) => {
   }
 
   const handleRecordAction = async (status) => {
-    const predId = result?.savedPrediction?._id || result?.savedPrediction?.id
+    const predId = result?.savedPrediction?.id
     if (!predId) {
       setRetentionStatus(status)
       toast.success(`Retention outcome recorded as ${status}`)

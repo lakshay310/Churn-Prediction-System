@@ -28,7 +28,6 @@ const PredictionCard = ({ customer }) => {
 
   const {
     id,
-    _id,
     customerId,
     customer_id,
     name             = 'Account Holder',
@@ -47,8 +46,8 @@ const PredictionCard = ({ customer }) => {
   const risk = (riskLevel || 'LOW').toUpperCase()
   const prob = churnProbability != null ? Number(churnProbability) : 0
   const monthly = monthlyCharges ?? monthly_charges ?? 0
-  const displayId = customerId || customer_id || id || _id
-  const targetId  = id || _id || customerId || customer_id
+  const displayId = customerId || customer_id || id
+  const targetId  = id || customerId || customer_id
   const recService = retentionRecommendation?.recommendedService || (risk === 'HIGH' ? 'Fiber Care & Contract Lock' : 'Loyalty Account Optimization')
   const status = retentionStatus || retentionRecommendation?.retentionStatus || 'PENDING'
 

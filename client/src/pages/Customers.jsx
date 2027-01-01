@@ -70,10 +70,10 @@ const Customers = () => {
 
     // 2. Add database customers
     dbCustomers.forEach((c) => {
-      const key = c.customerId || c._id || c.id
+      const key = c.customerId || c.id
       if (!map.has(key)) {
         map.set(key, {
-          id: c._id || c.id,
+          id: c.id,
           customerId: c.customerId,
           name: c.name || `Customer ${c.customerId}`,
           gender: c.gender,

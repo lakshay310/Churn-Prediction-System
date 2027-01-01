@@ -101,24 +101,27 @@ const PredictionResults = () => {
       map.set(key, m)
     })
 
-    // 2. Add DB predictions (if not already present or newer)
+    // 2. Add DB predictions (if not already present)
     dbPredictions.forEach((p) => {
-      const cust = p.customerId || {}
-      const key = cust.customerId || cust._id || p._id
+      const custObj = p.customerId && typeof p.customerId === 'object' ? p.customerId : null
+      const businessId = p.businessId || custObj?.customerId || p.customerId
+      const key = businessId || p.id
       if (!map.has(key)) {
         map.set(key, {
-          id: p._id,
-          customerId: cust.customerId || p.customerId,
-          name: cust.name || `Customer ${cust.customerId || ''}`,
-          tenure: cust.tenure ?? 12,
-          monthlyCharges: cust.monthlyCharges ?? 70,
-          contract: cust.contract || 'Month-to-month',
+          id: p.customerId && typeof p.customerId !== 'object' ? p.customerId : (custObj?.id || p.id),
+          predictionId: p.id,
+          customerId: businessId,
+          name: p.name || custObj?.name || `Customer ${businessId || ''}`,
+          tenure: p.tenure ?? custObj?.tenure ?? 12,
+          monthlyCharges: p.monthlyCharges ?? custObj?.monthlyCharges ?? 70,
+          contract: p.contract || custObj?.contract || 'Month-to-month',
+          internetService: p.internetService || custObj?.internetService,
           churnProbability: p.churnProbability,
           riskLevel: p.riskLevel,
           prediction: p.prediction,
           importantFactors: p.importantFactors || [],
           retentionRecommendation: p.retentionRecommendation || null,
-          retentionStatus: p.retentionStatus || 'PENDING',
+          retentionStatus: p.retentionRecommendation?.retentionStatus || p.retentionStatus || 'PENDING',
         })
       }
     })

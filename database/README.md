@@ -1,75 +1,71 @@
-# Database Documentation (MongoDB & MongoDB Compass)
+# Database Documentation (Neon PostgreSQL)
 ---
 
 ## 🚀 Connection Details
 
 | Property | Value |
 |---|---|
-| **Default URI** | `mongodb://localhost:27017/churn_prediction` |
-| **Database Name** | `churn_prediction` |
-| **ODM** | `mongoose` (v8.x) |
+| **Provider** | Neon PostgreSQL (or any PostgreSQL 14+ instance) |
+| **Environment Variable** | `DATABASE_URL` *(also supports `DATABASE_URL_POOLED` / `POSTGRES_URL`)* |
+| **Local Default URI** | `postgresql://postgres:postgres@localhost:5432/churn_prediction` |
+| **Driver** | `pg` (`node-postgres` `Pool` with `@vercel/functions` `attachDatabasePool`) |
 
 ---
 
-## 🧭 How to Connect via MongoDB Compass
+## ☁️ How to Connect to Neon PostgreSQL
 
-1. Open **MongoDB Compass**.
-2. In the **New Connection** screen, paste the connection string:
-   ```text
-   mongodb://localhost:27017
-   ```
-3. Click **Connect**.
-4. In the left sidebar, navigate to the `churn_prediction` database.
+1. Open the [Neon Console](https://console.neon.tech) or add the **Neon** integration in your Vercel Project (**Storage → Browse Marketplace → Neon**).
+2. Copy the **Pooled connection string** (`postgresql://<user>:<password>@<endpoint>-pooler.<region>.aws.neon.tech/<db>?sslmode=require`).
+3. Add it to:
+   - `server/.env` as `DATABASE_URL=...` for local development
+   - **Vercel Project Settings → Environment Variables** as `DATABASE_URL` (auto-provisioned if added via Vercel Marketplace)
 
 ---
 
-## 📁 Collections & Schema Structure
+## 📁 Tables & Schema Structure
 
 ### 1. `users`
 Stores system accounts for analysts and administrators.
-- `_id`: ObjectId (Primary key)
-- `name`: String (2–100 chars)
-- `email`: String (Unique index, lowercase)
-- `passwordHash`: String (Bcrypt hashed, 12 salt rounds)
-- `role`: String (`'admin'` | `'analyst'`)
-- `createdAt`, `updatedAt`: Date (Timestamps)
+- `id`: `SERIAL PRIMARY KEY`
+- `name`: `VARCHAR(100)`
+- `email`: `VARCHAR(150)` (`UNIQUE`)
+- `password_hash`: `TEXT` (Bcrypt hashed, 12 salt rounds)
+- `role`: `VARCHAR(20)` (`'admin'` | `'analyst'`)
+- `created_at`, `updated_at`: `TIMESTAMPTZ`
 
 ### 2. `customers`
 Stores customer demographic and service profiles.
-- `_id`: ObjectId (Primary key)
-- `customerId`: String (Unique index, business customer identifier e.g., `'7590-VHVEG'`)
-- `name`: String
-- `gender`: String (`'Male'` | `'Female'`)
-- `age`: Number
-- `seniorCitizen`: Boolean
-- `partner`: String (`'Yes'` | `'No'`)
-- `dependents`: String (`'Yes'` | `'No'`)
-- `tenure`: Number (months)
-- `phoneService`: String
-- `multipleLines`: String
-- `internetService`: String (`'DSL'` | `'Fiber optic'` | `'No'`)
-- `onlineSecurity`, `onlineBackup`, `deviceProtection`, `techSupport`: String
-- `streamingTv`, `streamingMovies`: String
-- `contract`: String (`'Month-to-month'` | `'One year'` | `'Two year'`)
-- `paperlessBilling`: String (`'Yes'` | `'No'`)
-- `paymentMethod`: String (`'Electronic check'`, `'Mailed check'`, `'Bank transfer'`, `'Credit card'`)
-- `monthlyCharges`: Number
-- `totalCharges`: Number
-- `createdAt`, `updatedAt`: Date (Timestamps)
+- `id`: `SERIAL PRIMARY KEY`
+- `customer_id`: `VARCHAR(50)` (`UNIQUE`, business identifier e.g. `'CUST-0001'`)
+- `name`: `VARCHAR(150)`
+- `gender`: `VARCHAR(20)`
+- `age`: `INT`
+- `senior_citizen`: `BOOLEAN`
+- `partner`: `VARCHAR(10)` (`'Yes'` | `'No'`)
+- `dependents`: `VARCHAR(10)` (`'Yes'` | `'No'`)
+- `tenure`: `INT` (months)
+- `phone_service`, `multiple_lines`: `VARCHAR`
+- `internet_service` (`'DSL'` | `'Fiber optic'` | `'No'`), `online_security`, `online_backup`, `device_protection`, `tech_support`, `streaming_tv`, `streaming_movies`: `VARCHAR`
+- `contract`: `VARCHAR(30)` (`'Month-to-month'` | `'One year'` | `'Two year'`)
+- `paperless_billing`: `VARCHAR(10)` (`'Yes'` | `'No'`)
+- `payment_method`: `VARCHAR(50)`
+- `monthly_charges`, `total_charges`: `DECIMAL(10,2)`
+- `created_at`, `updated_at`: `TIMESTAMPTZ`
 
 ### 3. `predictions`
-Stores ML-based churn predictions and risk assessments.
-- `_id`: ObjectId (Primary key)
-- `customerId`: ObjectId (Reference to `customers._id`, indexed)
-- `churnProbability`: Number (0.0 to 1.0)
-- `prediction`: String (`'Yes'` | `'No'`)
-- `riskLevel`: String (`'HIGH'` | `'MEDIUM'` | `'LOW'`)
-- `modelVersion`: String (e.g., `'v1'`)
-- `importantFactors`: Array of Strings (Top contributing feature factors)
-- `createdAt`, `updatedAt`: Date (Timestamps)
+Stores ML-based churn predictions, explainability factors, and retention recommendations.
+- `id`: `SERIAL PRIMARY KEY`
+- `customer_id`: `INT` (`REFERENCES customers(id) ON DELETE CASCADE`)
+- `churn_probability`: `DECIMAL(5,4)` (`0.0000` to `1.0000`)
+- `prediction`: `VARCHAR(5)` (`'Yes'` | `'No'`)
+- `risk_level`: `VARCHAR(10)` (`'HIGH'` | `'MEDIUM'` | `'LOW'`)
+- `model_version`: `VARCHAR(20)` (e.g., `'v2'`)
+- `important_factors`: `JSONB` (array of contributing feature strings)
+- `retention_recommendation`: `JSONB` (prescriptive offer, simulated impact, outreach script, `retentionStatus`, `retentionNotes`)
+- `created_at`: `TIMESTAMPTZ`
 
 ---
 
 ## ⚡ Auto-Initialization
 
-MongoDB and Mongoose are schema-driven in application code. The database `churn_prediction` and all collections (`users`, `customers`, `predictions`) and unique indexes will be created automatically the moment the backend writes documents.
+You can run [schema.sql](file:///c:/Users/Lakshay%20Jain/Desktop/customer-churn/database/schema.sql) manually with `psql`, or simply start the backend: `server/config/db.js` idempotently creates all tables, indexes, and triggers automatically on connection, and `server/config/seedAdmin.js` seeds the default demo account and 20 sample customers with predictions.

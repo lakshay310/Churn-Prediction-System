@@ -48,9 +48,9 @@ const predictSingle = async (req, res, next) => {
     let dbCustomerId = null
     if (features.customerId || features.customer_id) {
       const biz = features.customerId || features.customer_id
-      const { customers } = await Customer.findAll({ search: biz, limit: 1 })
-      if (customers.length > 0) {
-        dbCustomerId = customers[0].id
+      const existingCustomer = await Customer.findById(biz)
+      if (existingCustomer) {
+        dbCustomerId = existingCustomer.id
       }
     }
 
@@ -201,7 +201,7 @@ const bulkPredict = async (req, res, next) => {
 
     for (const customer of customers) {
       try {
-        // Convert DB customer (camelCase Mongoose fields) → ML API (snake_case)
+        // Convert DB customer (camelCase PostgreSQL fields) → ML API (snake_case)
         const mlPayload = customerToMLPayload(customer)
         const mlResult  = await callMLService(mlPayload)
         const retentionRecommendation = mlResult.retentionRecommendation || await generateRetentionRecommendation(customer, mlResult)
