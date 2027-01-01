@@ -3,17 +3,23 @@ const User = require('../models/User')
 
 const authMiddleware = async (req, res, next) => {
   try {
-    // 1. Pull the token from the Authorization header
+    // 1. Read the token from the standard or proxy-safe auth header.
     const authHeader = req.headers.authorization
+    const bearerToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : null
+    const alternateToken = req.headers['x-auth-token']
+    const token =
+      bearerToken ||
+      (typeof alternateToken === 'string' ? alternateToken.trim() : null)
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    if (!token) {
       return res.status(401).json({
         success: false,
         message: 'Access denied. No token provided.',
       })
     }
-
-    const token = authHeader.split(' ')[1]
 
     // 2. Verify the token
     let decoded
