@@ -51,10 +51,16 @@ api.interceptors.response.use(
     if (error.response) {
       const { status } = error.response
       if (status === 401) {
-        // Token expired — clear storage and redirect to login
+        const requestUrl = error.config?.url?.replace(/\/+$/, '')
+        const isPublicAuthRequest =
+          requestUrl === '/auth/login' || requestUrl === '/auth/register'
+
+        // Clear an invalid session without interrupting the login/register form.
         localStorage.removeItem('churn_auth_token')
         localStorage.removeItem('churn_user')
-        window.location.href = '/login'
+        if (!isPublicAuthRequest && window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
       }
     }
     return Promise.reject(error)
